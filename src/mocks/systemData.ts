@@ -55,7 +55,7 @@ export const MOCK_TODAY = '2026-12-19'
 const LEVEL_CODES = ['L1', 'L2', 'L3', 'L4', 'K']
 const SEASONS = ['겨울', '봄', '여름', '가을']
 const BOOKS = LEVEL_CODES.flatMap((level) =>
-  (level === 'K' ? SEASONS.slice(0, 1) : SEASONS).map((season, i) => ({
+  (level === 'K' ? ['새봄'] : SEASONS).map((season, i) => ({
     code: `${level}-B${i + 1}`,
     label: `Book ${i + 1}`,
     season,

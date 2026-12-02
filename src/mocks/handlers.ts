@@ -142,7 +142,7 @@ const authHandlers: AnyHandler[] = [
         academyName: AUTH_MOCK.academyName,
         // 학생 목과 같은 레벨(dev:mock `?level=` 스위치가 바꾼다 — 들어가기 화면 다섯 레벨 확인용, 기본 L2)
         level: { ...STUDENT_MOCK.level },
-        book: { code: 'L2-B1', season: '겨울' },
+        book: { code: STUDENT_MOCK.book.code, season: STUDENT_MOCK.book.season },
       },
     })
   }),

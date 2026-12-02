@@ -27,7 +27,7 @@ for (const level of ['L1', 'L2', 'L3', 'L4']) {
     LEVEL_SEASON[`${level}-B${i + 1}`] = { level, season }
   })
 }
-LEVEL_SEASON['K-B1'] = { level: 'K', season: '겨울' }
+LEVEL_SEASON['K-B1'] = { level: 'K', season: '새봄' }
 
 // 레벨 이름·색(백엔드 시드 V2__reference_data와 같은 값)
 const LEVELS: Record<string, Class['level']> = {
