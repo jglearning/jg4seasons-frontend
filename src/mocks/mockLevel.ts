@@ -30,4 +30,6 @@ export function applyMockLevel() {
   const { code, nameKo } = LEVELS[name]
   Object.assign(STUDENT_MOCK.level, { code, nameKo })
   Object.assign(LESSON_MOCK.level, { code, nameKo })
+  // 블랙은 계절 세트가 아니라 "새봄" 한 권(서버 book.season = 새봄) — 표지 그림 자리·묶음 이름이 여기서 갈린다
+  if (name === 'black') Object.assign(STUDENT_MOCK.book, { code: 'K-B1', season: '새봄' })
 }

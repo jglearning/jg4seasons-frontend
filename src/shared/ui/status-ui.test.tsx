@@ -156,6 +156,21 @@ describe('levelEnglish · coverArt', () => {
     expect(coverArt('L9', '겨울')).toBeUndefined()
     expect(coverArt('L2', '장마')).toBeUndefined()
   })
+
+  it('지금 여는 권(L1~L4 겨울, 블랙 새봄)의 표지 그림 파일이 public/에 있다', () => {
+    // 파일 목록만 본다(불러오지 않음). 블랙은 서버 season이 "새봄"이라 겨울 자리에 두면 못 찾는다
+    const files = Object.keys(import.meta.glob('/public/art/**/cover.webp')).map((path) =>
+      path.replace(/^\/public/, ''),
+    )
+    const opened: [string, string][] = [
+      ['L1', '겨울'],
+      ['L2', '겨울'],
+      ['L3', '겨울'],
+      ['L4', '겨울'],
+      ['K', '새봄'],
+    ]
+    for (const [code, season] of opened) expect(files).toContain(coverArt(code, season))
+  })
 })
 
 describe('NumberCircle', () => {
