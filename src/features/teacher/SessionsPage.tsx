@@ -224,10 +224,16 @@ function ActionPanel({
             error={submit.fieldError('scheduledDate')}
           />
           {past && (
-            <p className={styles.notice}>
-              지난 수업을 오늘 뒤로 옮기면 그날까지 학생에게 다시 잠깁니다(기록은 남음). 뒤 수업보다
-              뒤로 옮기려면 밀기가 필요해 뒤 회차도 함께 잠길 수 있습니다
-            </p>
+            <>
+              <p className={styles.notice}>
+                새 날짜가 오늘 이후면 이 회차는 새 날짜가 될 때까지 학생에게 잠깁니다. 들은 기록은
+                그대로 남습니다
+              </p>
+              <p className={styles.notice}>
+                다음 수업 날짜 이후로 옮기려면 &lsquo;이후 수업도 같이 밀기&rsquo;를 켜야 하며, 밀린
+                회차도 바뀐 날짜가 될 때까지 잠길 수 있습니다
+              </p>
+            </>
           )}
           {/* 당기며 밀기 안내는 입력에 따라 나타난다 — 화면 읽기 프로그램이 알 수 있게 늘 있는 알림 자리 안에 */}
           <div>
@@ -238,7 +244,8 @@ function ActionPanel({
             <div className={styles.liveNotice} aria-live="polite">
               {pullingBack && (
                 <p className={styles.notice}>
-                  앞으로 당기며 밀면 뒤 회차들이 지난 날짜를 받아 한꺼번에 열릴 수 있습니다
+                  같이 밀면 이후 수업이 새 날짜의 다음 수업일부터 차례로 다시 잡힙니다. 날짜가 오늘
+                  이전이 된 회차는 학생에게 바로 열립니다
                 </p>
               )}
             </div>
@@ -252,8 +259,8 @@ function ActionPanel({
       )}
       {kind === 'cancel' && past && (
         <p className={styles.notice}>
-          지난 수업을 휴강하면 이 회차와 뒤 회차가 다음 수업일로 밀려, 이미 열린 회차가 그날까지
-          다시 잠길 수 있습니다(기록은 남음)
+          이미 열린 회차도 밀린 날짜가 오늘 이후가 되면 그날까지 학생에게 다시 잠깁니다. 들은 기록은
+          그대로 남습니다
         </p>
       )}
       <TextField

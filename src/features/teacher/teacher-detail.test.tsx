@@ -318,9 +318,12 @@ describe('T-06 진도표', () => {
   })
 
   // TCH-05 지난 행 편집(BE #117, ADR 0049) — 회차가 다시 잠기거나 한꺼번에 열리는 경우는 서버 경고가 없어 패널 안내로
-  const PAST_DATE_NOTICE = '지난 수업을 오늘 뒤로 옮기면 그날까지 학생에게 다시 잠깁니다'
-  const PULL_NOTICE = '앞으로 당기며 밀면 뒤 회차들이 지난 날짜를 받아 한꺼번에 열릴 수 있습니다'
-  const PAST_CANCEL_NOTICE = '지난 수업을 휴강하면 이 회차와 뒤 회차가 다음 수업일로 밀려'
+  const PAST_DATE_NOTICE = '새 날짜가 오늘 이후면 이 회차는 새 날짜가 될 때까지 학생에게 잠깁니다'
+  const PAST_SHIFT_NOTICE = '다음 수업 날짜 이후로 옮기려면 ‘이후 수업도 같이 밀기’를 켜야 하며'
+  const PULL_NOTICE =
+    '같이 밀면 이후 수업이 새 날짜의 다음 수업일부터 차례로 다시 잡힙니다. 날짜가 오늘 이전이 된 회차는 학생에게 바로 열립니다'
+  const PAST_CANCEL_NOTICE =
+    '이미 열린 회차도 밀린 날짜가 오늘 이후가 되면 그날까지 학생에게 다시 잠깁니다'
 
   it('지난 수업 날짜 바꾸기: 다시 잠김 안내, 앞으로 당기며 밀 때만 한꺼번에 열림 안내', async () => {
     const user = userEvent.setup()
@@ -329,6 +332,7 @@ describe('T-06 진도표', () => {
     const panel = screen.getByRole('region', { name: '4회 날짜 바꾸기' })
 
     expect(panel).toHaveTextContent(PAST_DATE_NOTICE)
+    expect(panel).toHaveTextContent(PAST_SHIFT_NOTICE)
     expect(panel).not.toHaveTextContent(PULL_NOTICE)
 
     // 지금 날짜(12/17)보다 앞 + 밀기 켬 → 한꺼번에 열림 안내
@@ -359,6 +363,7 @@ describe('T-06 진도표', () => {
     const panel = screen.getByRole('region', { name: '6회 날짜 바꾸기' })
 
     expect(panel).not.toHaveTextContent(PAST_DATE_NOTICE)
+    expect(panel).not.toHaveTextContent(PAST_SHIFT_NOTICE)
     fireEvent.change(within(panel).getByLabelText('새 날짜'), { target: { value: '2026-12-23' } })
     expect(panel).not.toHaveTextContent(PULL_NOTICE)
   })
