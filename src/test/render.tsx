@@ -1,7 +1,7 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { StrictMode, type ReactElement } from 'react'
-import { createMemoryRouter, type RouteObject } from 'react-router'
+import { createMemoryRouter, type InitialEntry, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { createQueryClient } from '../app/queryClient'
 
@@ -26,7 +26,11 @@ export function renderWithClient(ui: ReactElement, client = createTestQueryClien
 // strict: 운영 main.tsx처럼 StrictMode로 감싼다 — effect 두 번 실행(붙임 → 뗌 → 붙임)에도 안전한지 볼 때(청취 추적)
 export function renderRoutes(
   routes: RouteObject[],
-  { initialEntries = ['/'], client = createTestQueryClient(), strict = false } = {},
+  {
+    initialEntries = ['/'] as InitialEntry[],
+    client = createTestQueryClient(),
+    strict = false,
+  } = {},
 ) {
   const router = createMemoryRouter(routes, { initialEntries })
   const app = (
