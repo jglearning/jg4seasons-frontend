@@ -1,9 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { errorMessage } from '../../shared/errorMessage'
 import { levelProps } from '../../shared/level'
-import { ButtonLink } from '../../shared/ui/Button'
+import { setPreviewSession } from '../../shared/previewSession'
+import { useSubmit } from '../../shared/useSubmit'
+import { Button, ButtonLink } from '../../shared/ui/Button'
 import { LevelChip } from '../../shared/ui/LevelChip'
 import { ModeTabs } from '../../shared/ui/ModeTabs'
 import { StatusPill } from '../../shared/ui/StatusPill'
@@ -11,6 +14,7 @@ import { Table, type Column } from '../../shared/ui/Table'
 import { shortDate } from '../../shared/dates'
 import { cellLook, GROUP_SIZE, matrixGroups, monthDay } from './format'
 import {
+  enterPreview,
   matrixQuery,
   sessionsQuery,
   teacherClassesQuery,
@@ -35,6 +39,8 @@ export function MatrixPage() {
   const classId = Number(useParams().id)
   // 처음에는 범위 없이 요청(서버가 지금 회차가 든 묶음을 고른다). 탭을 누르면 그 묶음
   const [group, setGroup] = useState<number | undefined>(undefined)
+  // 학생 화면 미리보기 확인 칸(TCH-10) — 누르기 전에 교사 로그인이 끝난다는 것을 먼저 보인다
+  const [preview, setPreview] = useState<PreviewMode | undefined>(undefined)
   const classes = useQuery(teacherClassesQuery)
   const matrix = useQuery(matrixQuery(classId, group === undefined ? undefined : groupRange(group)))
   const sessions = useQuery(sessionsQuery(classId))
@@ -64,10 +70,48 @@ export function MatrixPage() {
           </div>
           {klass && <p className={styles.sub}>학생 {klass.studentCount}명</p>}
         </div>
-        <ButtonLink to={`/teacher/classes/${classId}/sessions`} variant="secondary" size="teacher">
-          진도표
-        </ButtonLink>
+        <div className={styles.headActions}>
+          {klass && (
+            <>
+              {/* 확인 칸을 여는 버튼 — 확인 칸 안의 같은 이름 버튼(보내기)과 구분되게 펼침 상태를 알린다 */}
+              <Button
+                variant="secondary"
+                size="teacher"
+                aria-expanded={preview === 'enter'}
+                aria-controls={preview === 'enter' ? PREVIEW_CONFIRM_ID : undefined}
+                onClick={() => setPreview('enter')}
+              >
+                학생 화면으로 보기
+              </Button>
+              <Button
+                variant="secondary"
+                size="teacher"
+                aria-expanded={preview === 'reset'}
+                aria-controls={preview === 'reset' ? PREVIEW_CONFIRM_ID : undefined}
+                onClick={() => setPreview('reset')}
+              >
+                처음부터 다시
+              </Button>
+            </>
+          )}
+          <ButtonLink
+            to={`/teacher/classes/${classId}/sessions`}
+            variant="secondary"
+            size="teacher"
+          >
+            진도표
+          </ButtonLink>
+        </div>
       </div>
+
+      {klass && preview !== undefined && (
+        <PreviewConfirm
+          key={preview}
+          classId={classId}
+          mode={preview}
+          onCancel={() => setPreview(undefined)}
+        />
+      )}
 
       {klass?.current && (
         <ul className={styles.summary} aria-label="지금 회차 요약">
@@ -111,6 +155,79 @@ export function MatrixPage() {
       )}
 
       <Legend />
+    </div>
+  )
+}
+
+type PreviewMode = 'enter' | 'reset'
+
+const PREVIEW_CONFIRM_ID = 'preview-confirm'
+
+const PREVIEW_COPY: Record<PreviewMode, { label: string; text: string; submit: string }> = {
+  enter: {
+    label: '학생 화면으로 보기 확인',
+    text: '이 반의 미리보기 학생으로 학생 화면을 엶(교사 화면·집계에는 나오지 않음)',
+    submit: '학생 화면 열기',
+  },
+  reset: {
+    label: '처음부터 다시 확인',
+    text: '기록이 빈 새 미리보기 학생으로 바꾼 뒤 학생 화면을 엶(지금까지의 미리보기 기록 없이 시작)',
+    submit: '처음부터 다시',
+  },
+}
+
+/**
+ * 미리보기 학생으로 들어가기·처음부터 다시(TCH-10, BE #115). 확인창 대신 화면 안에서 한 번 더 누른다(A-01 재발급과 같음).
+ * 성공하면 학생 쿠키가 교사 쿠키를 덮어쓰므로 교사 데이터(쿼리 캐시)를 비우고 학생 홈으로 간다 —
+ * /me 캐시에 교사가 남아 있으면 학생 영역 가드가 교사 화면으로 되돌린다
+ */
+function PreviewConfirm({
+  classId,
+  mode,
+  onCancel,
+}: {
+  classId: number
+  mode: PreviewMode
+  onCancel: () => void
+}) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const submit = useSubmit()
+  const copy = PREVIEW_COPY[mode]
+
+  async function open() {
+    // 성공하면 바로 학생 화면으로 넘어간다 — 그 사이 다시 눌러도 보내지 않게 잠금 유지(#114)
+    const result = await submit.run(() => enterPreview(classId, mode), { lockOnSuccess: true })
+    if (result === undefined) return
+    setPreviewSession(true)
+    queryClient.clear()
+    void navigate('/', { replace: true })
+  }
+
+  return (
+    <div
+      id={PREVIEW_CONFIRM_ID}
+      className={styles.previewConfirm}
+      role="group"
+      aria-label={copy.label}
+    >
+      <p className={styles.previewText}>
+        <span>{copy.text}</span>
+        <span>이 기기의 교사 로그인은 끝남 — 교사 화면으로 돌아올 때 다시 로그인</span>
+      </p>
+      <div className={styles.actions}>
+        <Button size="teacher" onClick={() => void open()} disabled={submit.pending}>
+          {submit.pending ? '여는 중' : copy.submit}
+        </Button>
+        <Button variant="secondary" size="teacher" onClick={onCancel} disabled={submit.pending}>
+          취소
+        </Button>
+      </div>
+      {submit.error !== null && (
+        <p className={styles.formError} role="alert">
+          {errorMessage(submit.error)}
+        </p>
+      )}
     </div>
   )
 }

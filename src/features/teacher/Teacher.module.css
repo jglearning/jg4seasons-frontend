@@ -8,6 +8,31 @@
   margin-bottom: var(--space-5);
 }
 
+/* T-03 머리 오른쪽 버튼 묶음(학생 화면으로 보기·처음부터 다시·진도표) */
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* T-03 미리보기 확인 칸(TCH-10) — 글이 한 줄을 다 쓰고 버튼은 그 아래(A-01 재발급 확인과 같은 꼴) */
+.previewConfirm {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-card-teacher);
+  font-size: 14px;
+}
+
+.previewText {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
 /* 좁으면 오른쪽 버튼이 제목 아래로 내려가도 됨(T-04) */
 .headWrap {
   flex-wrap: wrap;
