@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import { notifySessionExpired } from '../api'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -143,7 +144,7 @@ describe('학생 화면의 미리보기 띠', () => {
     expect(isPreviewSession()).toBe(true)
   })
 
-  it('띠를 누르면 로그아웃하고 교사 로그인으로 가며 표시를 지운다', async () => {
+  it('띠를 누르면 로그아웃하고 교사 로그인으로 간다(표시는 다음 로그인까지 남김)', async () => {
     setMockSession('preview')
     const { router } = renderRoutes(routes, { initialEntries: ['/'] })
     const user = userEvent.setup()
@@ -157,8 +158,31 @@ describe('학생 화면의 미리보기 띠', () => {
     expect(await screen.findByRole('heading', { name: '교사 로그인' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/teacher/login')
     expect(logouts).toEqual(['POST'])
-    expect(isPreviewSession()).toBe(false)
+    expect(isPreviewSession()).toBe(true)
   })
+
+  // main CI에서 띠 테스트가 /join으로 간 원인(#209): 로그아웃 중이던 다른 요청의 401 → 세션 만료 처리가
+  // 교사 로그인으로 이동이 끝나기 전(주소 /)에 불림. 그 시점을 고정해 재현
+  it.each([0, 1, 2, 5, 10])(
+    '로그아웃 응답 %ims 뒤 세션 만료 알림이 와도 교사 로그인에 남는다',
+    async (ms) => {
+      setMockSession('preview')
+      server.use(
+        http.post('*/api/v1/auth/logout', () => {
+          resetAuthMock()
+          setTimeout(() => notifySessionExpired(), ms)
+          return new HttpResponse(null, { status: 204 })
+        }),
+      )
+      const { router } = renderRoutes(routes, { initialEntries: ['/'] })
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('button', { name: BAND }))
+      expect(await screen.findByRole('heading', { name: '교사 로그인' })).toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(router.state.location.pathname).toBe('/teacher/login')
+    },
+  )
 
   it('로그아웃이 실패하면 학생 화면에 남고 다시 누르라고 안내한다', async () => {
     setMockSession('preview')
