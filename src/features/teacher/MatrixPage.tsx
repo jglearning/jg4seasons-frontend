@@ -90,7 +90,7 @@ export function MatrixPage() {
                 aria-controls={preview === 'reset' ? PREVIEW_CONFIRM_ID : undefined}
                 onClick={() => setPreview('reset')}
               >
-                처음부터 다시
+                새 학생으로 보기
               </Button>
             </>
           )}
@@ -170,14 +170,14 @@ const PREVIEW_COPY: Record<PreviewMode, { label: string; text: string; submit: s
     submit: '학생 화면 열기',
   },
   reset: {
-    label: '처음부터 다시 확인',
+    label: '새 학생으로 보기 확인',
     text: '기록이 빈 새 미리보기 학생으로 바꾼 뒤 학생 화면을 엶(지금까지의 미리보기 기록 없이 시작)',
-    submit: '처음부터 다시',
+    submit: '새 학생으로 보기',
   },
 }
 
 /**
- * 미리보기 학생으로 들어가기·처음부터 다시(TCH-10, BE #115). 확인창 대신 화면 안에서 한 번 더 누른다(A-01 재발급과 같음).
+ * 미리보기 학생으로 들어가기·새 학생으로 보기(TCH-10, BE #115). 확인창 대신 화면 안에서 한 번 더 누른다(A-01 재발급과 같음).
  * 성공하면 학생 쿠키가 교사 쿠키를 덮어쓰므로 교사 데이터(쿼리 캐시)를 비우고 학생 홈으로 간다 —
  * /me 캐시에 교사가 남아 있으면 학생 영역 가드가 교사 화면으로 되돌린다
  */
