@@ -564,10 +564,10 @@ export function teacherHandlers({
           errors: [{ field: 'scheduledDate', message }],
         })
       if (target.cancelled) return invalid('휴강한 수업은 날짜를 바꿀 수 없어요')
-      if (target.date < TEACHER_MOCK.today)
-        return problem(request, 409, 'SESSION_PAST', '지난 수업은 바꿀 수 없어요')
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < TEACHER_MOCK.today)
-        return invalid('오늘이나 그 뒤 날짜로 골라 주세요')
+      // 지난 행도, 새 날짜가 과거여도 된다(BE #117, ADR 0049). 하한은 반 시작일
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return invalid('날짜를 확인해 주세요')
+      if (date < c.startDate)
+        return invalid(`반 시작일(${c.startDate})보다 앞 날짜는 고를 수 없어요`)
       const previous = out
         .slice(0, k)
         .filter((r) => !r.cancelled)
@@ -604,8 +604,6 @@ export function teacherHandlers({
         if (target === undefined)
           return problem(request, 404, 'NOT_FOUND', '진도표 행을 찾을 수 없어요')
         if (target.cancelled) return sessionList(c)
-        if (target.date < TEACHER_MOCK.today)
-          return problem(request, 409, 'SESSION_PAST', '지난 수업은 바꿀 수 없어요')
         const body = await readJson(request)
         const out = rowsOf(c).map((r) => ({ ...r }))
         out[k] = {

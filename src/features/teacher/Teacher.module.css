@@ -70,6 +70,11 @@
   font-size: 14px;
 }
 
+/* 입력에 따라 나타나는 안내의 알림 자리(T-06) — 비어 있으면 자리를 차지하지 않고, 차면 패널 간격만큼 띄운다 */
+.liveNotice:not(:empty) {
+  margin-top: var(--space-3);
+}
+
 /* ── T-02 반 카드 ── */
 .cards {
   display: grid;
