@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { qrClassJoinUrl } from '../../shared/qrJoin'
 import { Button } from '../../shared/ui/Button'
 import { QrSvg } from '../../shared/ui/QrCode'
@@ -12,9 +13,37 @@ type ClassJoinProps = { className: string; accessCode: string }
 
 const COPIED_MS = 3000
 
-export function ClassJoinActions({ className, accessCode }: ClassJoinProps) {
-  const [open, setOpen] = useState(false)
+/** QR 창이 열린 방문 기록의 state — 반 id만(가입 코드·주소는 기록에 남기지 않는다) */
+type QrHistoryState = { classQr?: number }
+
+export function ClassJoinActions({
+  classId,
+  className,
+  accessCode,
+}: ClassJoinProps & { classId: number }) {
+  // 창을 방문 기록 하나로 연다(#215) — 휴대폰 뒤로가기가 창을 닫고, 반 목록에 남는다.
+  // 반 목록은 로그인 직후 첫 화면이라 기록 없이 열면 뒤로가기가 사이트 밖으로 나갔다. 주소는 그대로(?qr= 없이)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const open = (location.state as QrHistoryState | null)?.classQr === classId
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  function openQr() {
+    const { pathname, search, hash } = location
+    void navigate(
+      { pathname, search, hash },
+      { state: { classQr: classId } satisfies QrHistoryState },
+    )
+  }
+
+  function closeQr() {
+    // 연 기록을 빼서 닫는다(닫을 때마다 기록이 쌓이지 않게). 첫 기록이면(뒤가 없으면) state만 지운다
+    if (location.key !== 'default') void navigate(-1)
+    else {
+      const { pathname, search, hash } = location
+      void navigate({ pathname, search, hash }, { replace: true, state: null })
+    }
+  }
   const url = qrClassJoinUrl(window.location.origin, accessCode)
 
   useEffect(() => {
@@ -41,7 +70,7 @@ export function ClassJoinActions({ className, accessCode }: ClassJoinProps) {
           variant="secondary"
           aria-label={`${className} 입장 QR`}
           aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+          onClick={openQr}
         >
           입장 QR
         </Button>
@@ -63,12 +92,7 @@ export function ClassJoinActions({ className, accessCode }: ClassJoinProps) {
         )}
       </p>
       {open && (
-        <ClassQrDialog
-          className={className}
-          accessCode={accessCode}
-          url={url}
-          onClose={() => setOpen(false)}
-        />
+        <ClassQrDialog className={className} accessCode={accessCode} url={url} onClose={closeQr} />
       )}
     </>
   )

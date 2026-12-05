@@ -10,7 +10,7 @@ import { isPreviewSession, setPreviewSession } from '../shared/previewSession'
 import { renderRoutes } from '../test/render'
 import { routes } from './routes'
 
-// TCH-10(BE #115): 교사가 T-03에서 미리보기 학생으로 들어가기·처음부터 다시, 학생 화면의 "미리보기 중" 띠
+// TCH-10(BE #115): 교사가 T-03에서 미리보기 학생으로 들어가기·새 학생으로 보기, 학생 화면의 "미리보기 중" 띠
 beforeEach(() => {
   localStorage.clear()
   resetAuthMock()
@@ -62,16 +62,16 @@ describe('T-03 학생 화면으로 보기', () => {
     expect(isPreviewSession()).toBe(true)
   })
 
-  it('처음부터 다시는 reset 경로로 보내고 학생 홈으로 간다', async () => {
+  it('새 학생으로 보기는 reset 경로로 보내고 학생 홈으로 간다', async () => {
     const paths = countPreviewRequests()
     const { router, user } = await openMatrix()
 
-    await user.click(screen.getByRole('button', { name: '처음부터 다시' }))
-    expect(screen.getByRole('group', { name: '처음부터 다시 확인' })).toHaveTextContent(
+    await user.click(screen.getByRole('button', { name: '새 학생으로 보기' }))
+    expect(screen.getByRole('group', { name: '새 학생으로 보기 확인' })).toHaveTextContent(
       '기록이 빈 새 미리보기 학생',
     )
     // 확인 칸 안의 보내기 버튼(머리의 같은 이름 버튼과 구분)
-    const buttons = screen.getAllByRole('button', { name: '처음부터 다시' })
+    const buttons = screen.getAllByRole('button', { name: '새 학생으로 보기' })
     await user.click(buttons[buttons.length - 1])
 
     expect(await screen.findByRole('button', { name: BAND })).toBeInTheDocument()

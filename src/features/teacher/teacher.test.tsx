@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import type { InitialEntry } from 'react-router'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import QRCode from 'qrcode'
@@ -31,7 +32,7 @@ afterEach(() => {
   server.events.removeAllListeners()
 })
 
-function renderAt(path: string) {
+function renderAt(path: InitialEntry) {
   return renderRoutes(routes, { initialEntries: [path] })
 }
 
@@ -196,6 +197,64 @@ describe('T-02 반 입장 QR·링크', () => {
     await user.click(screen.getByRole('button', { name: '닫기' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(open).toHaveFocus()
+  })
+
+  // 휴대폰 뒤로가기(#215): 창은 방문 기록 하나 — 뒤로가기가 창만 닫고 반 목록에 남는다
+  it('뒤로가기는 창만 닫고 반 목록에 남는다', async () => {
+    const { router } = renderAt('/teacher')
+    const user = userEvent.setup()
+    const a = await card('겨울 그린 A반')
+    const open = within(a).getByRole('button', { name: '겨울 그린 A반 입장 QR' })
+    const before = router.state.location.key
+
+    await user.click(open)
+    expect(screen.getByRole('dialog', { name: '겨울 그린 A반 입장 QR' })).toBeInTheDocument()
+    // 주소는 그대로(가입 코드가 든 주소를 기록에 남기지 않음), state에 반 id만
+    expect(router.state.location.pathname).toBe('/teacher')
+    expect(router.state.location.search).toBe('')
+    expect(router.state.location.state).toEqual({ classQr: 12 })
+    expect(router.state.location.key).not.toBe(before)
+
+    await act(() => router.navigate(-1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(router.state.location.key).toBe(before)
+    expect(screen.getByRole('heading', { name: '반 목록', level: 1 })).toBeInTheDocument()
+    expect(open).toHaveFocus()
+  })
+
+  it('Esc·닫기는 연 기록을 빼서 닫는다(열고 닫아도 기록이 쌓이지 않음)', async () => {
+    const { router } = renderAt('/teacher')
+    const user = userEvent.setup()
+    const a = await card('겨울 그린 A반')
+    const open = within(a).getByRole('button', { name: '겨울 그린 A반 입장 QR' })
+    const before = router.state.location.key
+
+    await user.click(open)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(router.state.location.key).toBe(before))
+    await user.click(open)
+    await user.click(screen.getByRole('button', { name: '닫기' }))
+    await waitFor(() => expect(router.state.location.key).toBe(before))
+    expect(router.state.historyAction).toBe('POP')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('첫 기록에 QR state만 남아 있어도(뒤가 없음) 닫기는 state만 지우고 반 목록에', async () => {
+    const { router } = renderAt({ pathname: '/teacher', state: { classQr: 12 } })
+    const user = userEvent.setup()
+    expect(await screen.findByRole('dialog', { name: '겨울 그린 A반 입장 QR' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '닫기' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/teacher')
+    expect(router.state.location.state).toBeNull()
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  it('다른 반 QR state면 이 반 창은 열리지 않는다', async () => {
+    renderAt({ pathname: '/teacher', state: { classQr: 12 } })
+    expect(await screen.findByRole('dialog', { name: '겨울 그린 A반 입장 QR' })).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
   it('Tab은 창 안에서만 돈다', async () => {

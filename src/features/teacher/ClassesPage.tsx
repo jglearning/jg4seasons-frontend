@@ -97,7 +97,7 @@ function ClassCard({ klass }: { klass: TeacherClass }) {
         </Link>
       </p>
 
-      <ClassJoinActions className={klass.name} accessCode={klass.accessCode} />
+      <ClassJoinActions classId={klass.id} className={klass.name} accessCode={klass.accessCode} />
     </Card>
   )
 }
