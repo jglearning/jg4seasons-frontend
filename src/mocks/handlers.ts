@@ -59,6 +59,9 @@ const STAFF: Record<string, MockUser> = {
 
 const MOCK_ACADEMY_ID = 1
 
+/** 교사가 들어온 미리보기 학생(TCH-10, BE #115) — 응답 role은 student, /me의 preview만 true */
+const PREVIEW_STUDENT: MockUser = { id: 901, name: '미리보기 학생', role: 'student' }
+
 let session: MockUser | null = null
 /** 한도 창이 풀리는 시각(epoch ms)과 이미 창을 연 값 */
 let limitedUntil = 0
@@ -89,9 +92,15 @@ const isClassCode = (code: unknown) =>
   code === AUTH_MOCK.joinCode || code === AUTH_MOCK.limitedJoinCode
 
 /** 테스트에서 로그인한 상태로 시작할 때 */
-export function setMockSession(role: MockRole) {
+export function setMockSession(role: MockRole | 'preview') {
   const staff = { teacher: STAFF.teacher01, admin: STAFF.admin01, superadmin: STAFF.super01 }
-  session = role === 'student' ? STUDENT : staff[role]
+  if (role === 'preview') session = PREVIEW_STUDENT
+  else session = role === 'student' ? STUDENT : staff[role]
+}
+
+function startPreview(): Schemas['PreviewEnterUser'] {
+  session = PREVIEW_STUDENT
+  return { id: PREVIEW_STUDENT.id, name: PREVIEW_STUDENT.name, role: 'student' }
 }
 
 function problem(
@@ -221,8 +230,9 @@ const authHandlers: AnyHandler[] = [
 
 // 운영자(superadmin)는 학원이 없다 — /me·refresh의 academy null(BE #48)
 function me(user: MockUser): Schemas['MeResponse'] {
-  if (user.role === 'superadmin') return { ...user, academy: null }
-  return { ...user, academy: { id: MOCK_ACADEMY_ID, name: AUTH_MOCK.academyName } }
+  const preview = user === PREVIEW_STUDENT
+  if (user.role === 'superadmin') return { ...user, academy: null, preview }
+  return { ...user, academy: { id: MOCK_ACADEMY_ID, name: AUTH_MOCK.academyName }, preview }
 }
 
 // 학생 API(03 §2) — 학생 세션이 없으면 401(교사는 403)
@@ -325,6 +335,6 @@ export const handlers: AnyHandler[] = [
   ...talkHandlers({ problem, readJson, currentUser: () => session }),
   ...wordTestTeacherHandlers({ problem, readJson, currentUser: () => session }),
   ...adminHandlers({ problem, readJson, currentUser: () => session }),
-  ...teacherHandlers({ problem, readJson, currentUser: () => session }),
+  ...teacherHandlers({ problem, readJson, currentUser: () => session, startPreview }),
   ...systemHandlers({ problem, readJson, currentUser: () => session }),
 ]

@@ -5,7 +5,7 @@
 .screenCall {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--preview-band, 0px));
 }
 
 .audio {

@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
+import { setPreviewSession } from '../../shared/previewSession'
+import { PreviewBand } from './PreviewBand'
 import { ApiError, isPermanentError } from '../../api/errors'
 import { Button } from '../../shared/ui/Button'
 import { meQuery } from '../../api/session'
@@ -15,10 +18,26 @@ import styles from './RequireSession.module.css'
 export function RequireSession({ area }: { area: Area }) {
   const me = useQuery(meQuery)
   const { pathname } = useLocation()
+  const preview = me.data?.preview
+
+  // 미리보기 표시(세션이 끝났을 때 교사 로그인으로 보내는 데 쓴다)를 서버 값에 맞춘다 —
+  // 교사·학생이 다시 로그인하면 false로 지워지고, 표시를 잃었어도 미리보기 세션이면 다시 켠다
+  useEffect(() => {
+    if (preview !== undefined) setPreviewSession(preview)
+  }, [preview])
 
   // 이미 받은 세션이 있으면 백그라운드 재조회가 실패해도(배포 중 5xx 등) 보던 화면을 그대로 둔다
   if (me.data !== undefined) {
     if (areaFor(me.data.role) !== area) return <Navigate to={homePathFor(me.data.role)} replace />
+    // 교사가 들어온 미리보기 학생이면 학생 화면 맨 위에 띠(TCH-10)
+    if (area === 'student' && me.data.preview) {
+      return (
+        <>
+          <PreviewBand />
+          <Outlet />
+        </>
+      )
+    }
     return <Outlet />
   }
   if (!me.isError) {

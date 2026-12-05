@@ -116,3 +116,16 @@ export async function regeneratePersonalCode(studentId: number): Promise<string>
   )
   return result.personalCode
 }
+
+/**
+ * 미리보기 학생으로 들어가기(TCH-10, BE #115). 성공하면 학생 쿠키가 교사 쿠키를 덮어쓰고
+ * 이 기기의 교사 세션은 서버에서도 끊긴다. reset = 기록이 빈 새 미리보기 학생으로 바꾼 뒤 들어가기
+ */
+export function enterPreview(classId: number, mode: 'enter' | 'reset') {
+  const params = { params: { path: { classId } } }
+  return unwrap(
+    mode === 'enter'
+      ? api.POST('/api/v1/teacher/classes/{classId}/preview', params)
+      : api.POST('/api/v1/teacher/classes/{classId}/preview/reset', params),
+  )
+}

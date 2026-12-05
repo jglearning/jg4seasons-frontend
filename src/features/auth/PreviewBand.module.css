@@ -1,0 +1,46 @@
+/* 미리보기 중 띠(TCH-10) — 학생 화면이 아닌 교사 상태라 레벨 색을 쓰지 않고 ink 바탕.
+   글자는 크림(DESIGN.md: 색 면 위 흰 글자 금지 — 블랙 표지와 같은 ink + 크림) */
+
+/* 띠가 있는 동안 화면 높이(100dvh)로 잡은 학생 화면이 띠만큼 줄어 스크롤이 생기지 않게 한다 —
+   그 화면들은 min-height: calc(100dvh - var(--preview-band, 0px)) */
+:global(html):has(.band) {
+  --preview-band: var(--touch-min);
+}
+
+.band {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: var(--student-max-width);
+  min-height: var(--touch-min);
+  margin: 0 auto;
+  padding: 0 var(--gutter-student);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ink 바탕 위라 기본 링(ink)이 보이지 않는다 — 띠 안쪽에 크림 링 */
+.button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -4px;
+}
+
+.error {
+  max-width: var(--student-max-width);
+  margin: 0 auto;
+  padding: 0 var(--gutter-student) var(--space-3);
+  font-size: 14px;
+}

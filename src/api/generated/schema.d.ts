@@ -789,6 +789,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher/classes/{classId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 미리보기 학생으로 들어가기
+         * @description 그 사람의 그 반 미리보기 학생(없으면 만듦, 회차 전부 열림, 집계에서 빠짐)으로 학생 화면에 들어간다. 교사는 진행 중 담당 반, 관리자는 학원 안 진행 중 반 — 그 밖(다른 학원·담당 아님·끝난 반)은 404이고 쿠키를 내지 않는다. 응답은 학생 로그인과 같은 모양이고 Set-Cookie로 학생 쿠키(access·refresh 2시간·csrf)를 내려 교사 쿠키를 바꿔 끼운다. 이 기기의 교사 세션(refresh)은 끊긴다(다른 기기는 그대로) — 교사 화면으로 돌아갈 때 교사 로그인 다시. 감사 로그. X-CSRF 필요
+         */
+        post: operations["enter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teacher/classes/{classId}/preview/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 미리보기 학생 처음부터 다시
+         * @description 새 미리보기 학생으로 바꾸고(옛 미리보기 학생은 비활성·로그아웃, 기록은 남음) 그 학생으로 들어간다. 교사는 진행 중 담당 반, 관리자는 학원 안 진행 중 반 — 그 밖(다른 학원·담당 아님·끝난 반)은 404이고 쿠키를 내지 않는다. 응답은 학생 로그인과 같은 모양이고 Set-Cookie로 학생 쿠키(access·refresh 2시간·csrf)를 내려 교사 쿠키를 바꿔 끼운다. 이 기기의 교사 세션(refresh)은 끊긴다(다른 기기는 그대로) — 교사 화면으로 돌아갈 때 교사 로그인 다시. 감사 로그. X-CSRF 필요
+         */
+        post: operations["reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher/classes/{classId}/sessions": {
         parameters: {
             query?: never;
@@ -1697,6 +1737,8 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /** @description 미리보기 학생(교사가 반 화면에서 학생 화면으로 들어온 세션)이면 true. role은 student 그대로. refresh가 실패하면 개인 코드 입력이 아니라 교사 로그인으로 보낸다 */
+            preview: boolean;
             /** @enum {string} */
             role: "student" | "teacher" | "admin" | "superadmin";
         };
@@ -1726,6 +1768,25 @@ export interface components {
         };
         PersonalCodesResponse: {
             items: components["schemas"]["PersonalCodeItem"][];
+        };
+        PreviewEnterClass: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        PreviewEnterResponse: {
+            class: components["schemas"]["PreviewEnterClass"];
+            user: components["schemas"]["PreviewEnterUser"];
+        };
+        PreviewEnterUser: {
+            /**
+             * Format: int64
+             * @description 미리보기 학생 id
+             */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            role: "student";
         };
         /** @description RFC 9457 Problem Details + 확장 code·requestId */
         Problem: {
@@ -4393,6 +4454,72 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MatrixResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enter: {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+            };
+            path: {
+                classId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviewEnterResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+            };
+            path: {
+                classId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviewEnterResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */

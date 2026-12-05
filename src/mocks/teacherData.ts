@@ -327,7 +327,15 @@ function classItem(c: MockClass): Schemas['TeacherClassItem'] {
   }
 }
 
-export function teacherHandlers({ problem, readJson, currentUser }: Helpers): AnyHandler[] {
+export function teacherHandlers({
+  problem,
+  readJson,
+  currentUser,
+  startPreview,
+}: Helpers & {
+  /** 미리보기 학생으로 세션을 바꾼다(TCH-10 — 학생 쿠키가 교사 쿠키를 덮어씀) */
+  startPreview: () => Schemas['PreviewEnterUser']
+}): AnyHandler[] {
   /** 교사는 담당 반만, 관리자는 학원 전체(03 §4) */
   const visibleClasses = (user: { id: number; role: string }) =>
     mockActiveClasses().filter(
@@ -355,7 +363,29 @@ export function teacherHandlers({ problem, readJson, currentUser }: Helpers): An
   const sessionList = (c: MockClass) =>
     HttpResponse.json<Schemas['SessionListResponse']>({ items: sessionItems(c) })
 
+  // TCH-10(BE #115): 볼 수 없는 반·끝난 반은 담당 여부와 상관없이 404, 학생 쿠키는 403
+  const preview = async ({
+    request,
+    params,
+  }: {
+    request: Request
+    params: { classId?: unknown }
+  }) => {
+    await delay()
+    const user = staffOnly(request)
+    if (user instanceof Response) return user
+    const c = visibleClasses(user).find((x) => x.id === Number(params.classId))
+    if (c === undefined) return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없습니다')
+    return HttpResponse.json<Schemas['PreviewEnterResponse']>({
+      user: startPreview(),
+      class: { id: c.id, name: c.name },
+    })
+  }
+
   return [
+    http.post('*/api/v1/teacher/classes/:classId/preview', preview),
+    http.post('*/api/v1/teacher/classes/:classId/preview/reset', preview),
+
     http.get('*/api/v1/teacher/classes', async ({ request }) => {
       await delay()
       const user = staffOnly(request)

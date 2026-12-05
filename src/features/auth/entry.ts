@@ -1,6 +1,8 @@
+import { isPreviewSession } from '../../shared/previewSession'
 import { readJoinCode } from './joinCode'
 
-// 세션이 없을 때 보낼 입장 화면(03 §0.1): 교사·관리자 주소면 T-01, 학생은 기기에 반이 있으면 S-02, 없으면 S-01
+// 세션이 없을 때 보낼 입장 화면(03 §0.1): 교사·관리자 주소면 T-01, 학생은 기기에 반이 있으면 S-02, 없으면 S-01.
+// 교사가 미리보기 학생으로 들어와 있었으면 학생 주소여도 T-01(미리보기 학생은 개인 코드가 없다, TCH-10)
 export const ENTRY_PATHS = ['/join', '/rejoin', '/teacher/login'] as const
 
 export function isEntryPath(pathname: string): boolean {
@@ -8,7 +10,7 @@ export function isEntryPath(pathname: string): boolean {
 }
 
 export function entryPathFor(pathname: string): string {
-  if (/^\/(teacher|admin)(\/|$)/.test(pathname)) return '/teacher/login'
+  if (/^\/(teacher|admin)(\/|$)/.test(pathname) || isPreviewSession()) return '/teacher/login'
   return readJoinCode() === undefined ? '/join' : '/rejoin'
 }
 
