@@ -3,7 +3,6 @@ import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { logout } from '../../api/session'
-import { setPreviewSession } from '../../shared/previewSession'
 import styles from './PreviewBand.module.css'
 
 // 교사가 미리보기 학생으로 들어와 있을 때(/me preview true, TCH-10) 학생 화면 맨 위 띠.
@@ -23,7 +22,9 @@ export function PreviewBand() {
       setState('failed')
       return
     }
-    setPreviewSession(false)
+    // 미리보기 표시는 여기서 지우지 않는다 — 로그아웃 중이던 다른 요청이 401을 받으면 세션 만료 처리가
+    // 아직 이 화면 주소(/)로 입장 화면을 고르는데, 표시가 없으면 /join으로 간다(#209 main CI).
+    // 표시는 교사가 다시 로그인해 /me preview false를 받을 때 RequireSession이 지운다
     await navigate('/teacher/login', { replace: true })
     queryClient.clear()
   }
