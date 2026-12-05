@@ -294,7 +294,7 @@ describe('T-05 회차 상세', () => {
 describe('T-06 진도표', () => {
   const table = () => screen.findByRole('table', { name: '진도표' })
 
-  it('24회 목록, 예정만 날짜·휴강, 메모는 모든 행', async () => {
+  it('24회 목록, 지난·예정 수업은 날짜·휴강·메모(휴강 행은 메모만)', async () => {
     renderAt('/teacher/classes/12/sessions')
     const t = await table()
     expect(within(t).getAllByRole('row')).toHaveLength(1 + 24)
@@ -305,8 +305,10 @@ describe('T-06 진도표', () => {
     const first = within(t).getByRole('row', { name: /^1회/ })
     expect(first).toHaveTextContent('12/10 (목)')
     expect(first).toHaveTextContent('지난 수업')
+    // 지난 수업도 날짜·휴강(BE #117)
+    expect(within(first).getByRole('button', { name: '1회 날짜 바꾸기' })).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: '1회 휴강' })).toBeInTheDocument()
     expect(within(first).getByRole('button', { name: '1회 메모' })).toBeInTheDocument()
-    expect(within(first).queryByRole('button', { name: '1회 휴강' })).not.toBeInTheDocument()
 
     const fifth = within(t).getByRole('row', { name: /^5회/ })
     expect(fifth).toHaveTextContent('예정')
@@ -315,30 +317,79 @@ describe('T-06 진도표', () => {
     expect(within(fifth).getByRole('button', { name: '5회 메모' })).toBeInTheDocument()
   })
 
-  it('지난 수업이 예정(scheduled)으로 와도 버튼은 status대로, 서버 거절(409 SESSION_PAST) 문구를 보인다', async () => {
-    // 실제 서버는 지난 행을 날짜로 판정한다(ADR-30) — 화면은 날짜로 버튼을 숨기지 않는다
-    server.use(
-      http.get('*/api/v1/teacher/classes/12/sessions', () =>
-        HttpResponse.json({
-          items: [
-            {
-              seq: 1,
-              lesson: { code: 'L2-B1-01', title: 'Reading Day 1' },
-              scheduledDate: '2026-12-10',
-              status: 'scheduled',
-              note: null,
-            },
-          ],
-        }),
-      ),
-    )
+  // TCH-05 지난 행 편집(BE #117, ADR 0049) — 회차가 다시 잠기거나 한꺼번에 열리는 경우는 서버 경고가 없어 패널 안내로
+  const PAST_DATE_NOTICE = '지난 수업을 오늘 뒤로 옮기면 그날까지 학생에게 다시 잠깁니다'
+  const PULL_NOTICE = '앞으로 당기며 밀면 뒤 회차들이 지난 날짜를 받아 한꺼번에 열릴 수 있습니다'
+  const PAST_CANCEL_NOTICE = '지난 수업을 휴강하면 이 회차와 뒤 회차가 다음 수업일로 밀려'
+
+  it('지난 수업 날짜 바꾸기: 다시 잠김 안내, 앞으로 당기며 밀 때만 한꺼번에 열림 안내', async () => {
     const user = userEvent.setup()
     renderAt('/teacher/classes/12/sessions')
-    await user.click(within(await table()).getByRole('button', { name: '1회 휴강' }))
-    const panel = screen.getByRole('region', { name: '1회 휴강' })
+    await user.click(within(await table()).getByRole('button', { name: '4회 날짜 바꾸기' }))
+    const panel = screen.getByRole('region', { name: '4회 날짜 바꾸기' })
+
+    expect(panel).toHaveTextContent(PAST_DATE_NOTICE)
+    expect(panel).not.toHaveTextContent(PULL_NOTICE)
+
+    // 지금 날짜(12/17)보다 앞 + 밀기 켬 → 한꺼번에 열림 안내
+    fireEvent.change(within(panel).getByLabelText('새 날짜'), { target: { value: '2026-12-16' } })
+    expect(panel).toHaveTextContent(PULL_NOTICE)
+    // 입력에 따라 나타나는 안내는 늘 있는 알림 자리(aria-live) 안에
+    expect(within(panel).getByText(PULL_NOTICE).closest('[aria-live="polite"]')).not.toBeNull()
+    // 밀기를 끄면 뒤 회차는 그대로라 안내를 내린다
+    await user.click(within(panel).getByLabelText('이후 수업도 같이 밀기'))
+    expect(panel).not.toHaveTextContent(PULL_NOTICE)
+
+    await user.click(within(panel).getByRole('button', { name: '저장' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('4회 날짜를 12/16 (수)로 바꿈')
+    expect(sent).toEqual([
+      {
+        method: 'PATCH',
+        path: '/api/v1/teacher/classes/12/sessions/4',
+        body: { scheduledDate: '2026-12-16', shiftFollowing: false },
+      },
+    ])
+    expect(within(await table()).getByRole('row', { name: /^4회/ })).toHaveTextContent('12/16 (수)')
+  })
+
+  it('예정 수업 날짜 바꾸기에는 다시 잠김 안내가 없다', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/sessions')
+    await user.click(within(await table()).getByRole('button', { name: '6회 날짜 바꾸기' }))
+    const panel = screen.getByRole('region', { name: '6회 날짜 바꾸기' })
+
+    expect(panel).not.toHaveTextContent(PAST_DATE_NOTICE)
+    fireEvent.change(within(panel).getByLabelText('새 날짜'), { target: { value: '2026-12-23' } })
+    expect(panel).not.toHaveTextContent(PULL_NOTICE)
+  })
+
+  it('지난 수업 휴강: 다시 잠김 안내 → 요청 → 응답 진도표', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/sessions')
+    await user.click(within(await table()).getByRole('button', { name: '2회 휴강' }))
+    const panel = screen.getByRole('region', { name: '2회 휴강' })
+
+    expect(panel).toHaveTextContent(PAST_CANCEL_NOTICE)
     await user.click(within(panel).getByRole('button', { name: '휴강하기' }))
-    expect(await within(panel).findByRole('alert')).toHaveTextContent('지난 수업은 바꿀 수 없어요')
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    expect(await screen.findByRole('status')).toHaveTextContent('2회(Reading Day 2) 휴강함')
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/teacher/classes/12/sessions/2/cancel',
+        body: { shiftFollowing: true },
+      },
+    ])
+    expect(within(await table()).getByRole('row', { name: /^2회/ })).toHaveTextContent('휴강')
+  })
+
+  it('예정 수업 휴강에는 지난 수업 안내가 없다', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/sessions')
+    await user.click(within(await table()).getByRole('button', { name: '5회 휴강' }))
+    expect(screen.getByRole('region', { name: '5회 휴강' })).not.toHaveTextContent(
+      PAST_CANCEL_NOTICE,
+    )
   })
 
   it('휴강: 확인 칸 → 요청(shiftFollowing true) → 응답 진도표 그대로(휴강 행 + 뒤로 밀림)', async () => {
@@ -502,9 +553,12 @@ describe('T-06 진도표', () => {
     const panel = screen.getByRole('region', { name: '6회 날짜 바꾸기' })
     const input = within(panel).getByLabelText('새 날짜')
 
+    // 반 시작일(12/10)보다 앞 — 시작일은 교사 API에 없어 날짜 칸 min 대신 서버 문구(BE #117)
     fireEvent.change(input, { target: { value: '2026-12-01' } })
     await user.click(within(panel).getByRole('button', { name: '저장' }))
-    expect(await within(panel).findByText('오늘이나 그 뒤 날짜로 골라 주세요')).toBeInTheDocument()
+    expect(
+      await within(panel).findByText('반 시작일(2026-12-10)보다 앞 날짜는 고를 수 없어요'),
+    ).toBeInTheDocument()
     expect(input).toHaveAttribute('aria-invalid', 'true')
     // 칸 옆 문구 하나만(폼 아래에 같은 오류를 또 보이지 않음)
     expect(within(panel).getAllByRole('alert')).toHaveLength(1)
