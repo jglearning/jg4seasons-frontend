@@ -3,6 +3,7 @@ import type { components } from '../api/generated/schema'
 import {
   mockActiveClasses,
   mockActiveStudents,
+  mockChosenCode,
   mockRegeneratePersonalCode,
   mockStudent,
 } from './adminData'
@@ -635,7 +636,22 @@ export function teacherHandlers({
           return problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없습니다')
         if (!visibleClasses(user).some((c) => c.id === student.classId))
           return problem(request, 403, 'FORBIDDEN', '담당 반 학생이 아닙니다')
-        const personalCode = mockRegeneratePersonalCode(student.id) ?? ''
+        // 본문은 선택(ADR 0050) — personalCode가 없거나 ""이면 무작위
+        const body = await readJson(request)
+        const chosen =
+          typeof body.personalCode === 'string' && body.personalCode !== ''
+            ? body.personalCode
+            : undefined
+        if (chosen !== undefined) {
+          const state = mockChosenCode(chosen)
+          if (state === 'invalid')
+            return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요', {
+              errors: [{ field: 'personalCode', message: '숫자 4자리' }],
+            })
+          if (state === 'taken')
+            return problem(request, 409, 'PERSONAL_CODE_TAKEN', '이미 쓰는 개인 코드예요')
+        }
+        const personalCode = mockRegeneratePersonalCode(student.id, chosen) ?? ''
         return HttpResponse.json<Schemas['PersonalCodeResponse']>({
           studentId: student.id,
           name: student.name,

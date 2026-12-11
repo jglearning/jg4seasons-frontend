@@ -106,12 +106,16 @@ export function cancelSession(classId: number, seq: number, note: string | undef
 
 /**
  * 개인 코드 재발급(4.8). 평문은 이 응답에만 온다(ADR-22) — 쿼리 캐시에 넣지 않고 useMutation도 쓰지 않는다.
- * 받은 화면의 지역 state에만 둔다
+ * 받은 화면의 지역 state에만 둔다. personalCode를 주면 그 번호로(ADR 0050, BE #118) — 없으면 본문 없이 무작위
  */
-export async function regeneratePersonalCode(studentId: number): Promise<string> {
+export async function regeneratePersonalCode(
+  studentId: number,
+  personalCode?: string,
+): Promise<string> {
   const result = await unwrap(
     api.POST('/api/v1/teacher/students/{studentId}/personal-code/regenerate', {
       params: { path: { studentId } },
+      ...(personalCode && { body: { personalCode } }),
     }),
   )
   return result.personalCode
