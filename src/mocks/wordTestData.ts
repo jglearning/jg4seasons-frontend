@@ -77,6 +77,7 @@ const dailyCount = new Map<string, number>()
 export function resetWordTestMock() {
   Object.assign(WORD_TEST_MOCK, DEFAULTS)
   TEACHER_WORD_TEST_MOCK.gradingMode = 'self'
+  TEACHER_WORD_TEST_MOCK.image = MOCK_ANSWER_SHEET
   nextId = 318
   submissions.clear()
   byClientId.clear()
@@ -108,7 +109,8 @@ type AnswerKeyItem = components['schemas']['Item']
 
 /**
  * 정답 조회 문항(BE #124 Item) — 영역마다 모양이 다르다(#220 W-4):
- * A 문제 영어·정답 우리말(뜻이 "주의, 집중"처럼 둘이면 뒤는 다른 정답), B 문제 우리말·정답 영어·힌트 첫 글자,
+ * A 문제 영어·정답 우리말(뜻이 "주의, 집중"처럼 둘 이상이면 다른 정답은 그 조각 — 실제 문항과 같은 모양, #225),
+ * B 문제 우리말·정답 영어·힌트 첫 글자,
  * C 정답 영어(문제 글은 화면에 안 보임), D 정답 영어·힌트 "첫 글자 + 뜻"
  */
 export function answerKeyItems(section: WordTestSection, total: number): AnswerKeyItem[] {
@@ -118,8 +120,9 @@ export function answerKeyItems(section: WordTestSection, total: number): AnswerK
     const no = i + 1
     switch (section) {
       case 'A': {
-        const [answer, ...accepted] = word.korean.split(', ')
-        return { no, prompt: word.english, answer, accepted, hint: null }
+        const parts = word.korean.split(', ')
+        const accepted = parts.length > 1 ? parts : []
+        return { no, prompt: word.english, answer: word.korean, accepted, hint: null }
       }
       case 'B':
         return {
@@ -529,11 +532,14 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
 // - self: (i + 영역 순서) % 5 — 0 표시 끝 · 1 표시 끝(2번 고침) · 2 표시 대기 · 3 표시 끝(사진 지워짐) · 4 미제출
 // - ai: B 영역만(A·C·D는 404) i % 5 — 0 완료 · 1 완료(사진 지워짐) · 2 채점 중 · 3 실패 · 4 미제출
 
+const MOCK_ANSWER_SHEET = '/mock-image/answer-sheet.svg'
+
 export const TEACHER_WORD_TEST_MOCK = {
   idBase: 9000,
   /** 이 회차로 부르면 404 FEATURE_DISABLED(기능 꺼짐 확인용) */
   disabledLessonCode: 'L2-B1-01',
-  image: '/mock-image/answer-sheet.svg',
+  /** 사진 보기 주소 — 테스트가 바꿔 "새 서명 주소"를 흉내 내고 resetWordTestMock이 되돌린다(#225) */
+  image: MOCK_ANSWER_SHEET as string,
   /** 교사 목 채점 방식 — 테스트가 바꾸고 resetWordTestMock이 self로 되돌린다 */
   gradingMode: 'self' as 'self' | 'ai',
   /** 스스로 채점 표시 끝 제출의 틀린 번호(문항 수를 넘는 번호는 뺀다) */

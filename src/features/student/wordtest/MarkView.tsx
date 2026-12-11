@@ -31,10 +31,24 @@ type Props = {
   onSaved: (submission: WordTestSubmission) => void
 }
 
+/** 사진 보기 주소는 5분 서명(BE #132) — 화면에 머무는 동안 만료 전에 새 주소를 받는다(#225) */
+const PHOTO_URL_REFRESH_MS = 4 * 60_000
+
 export function MarkView(props: Props) {
-  const answerKey = useQuery(answerKeyQuery(props.submissionId))
+  const answerKey = useQuery({
+    ...answerKeyQuery(props.submissionId),
+    refetchInterval: (query) => (query.state.data?.imageUrl ? PHOTO_URL_REFRESH_MS : false),
+  })
   if (answerKey.data === undefined) return <LoadView query={answerKey} />
-  return <Marking {...props} items={answerKey.data.items} imageUrl={answerKey.data.imageUrl} />
+  // 다시 받아도 표시(wrong)는 Marking의 useState 초깃값이라 그대로다
+  return (
+    <Marking
+      {...props}
+      items={answerKey.data.items}
+      imageUrl={answerKey.data.imageUrl}
+      reloadImage={async () => (await answerKey.refetch()).data?.imageUrl ?? null}
+    />
+  )
 }
 
 function Marking({
@@ -44,7 +58,12 @@ function Marking({
   onSaved,
   items,
   imageUrl,
-}: Props & { items: AnswerItem[]; imageUrl: string | null }) {
+  reloadImage,
+}: Props & {
+  items: AnswerItem[]
+  imageUrl: string | null
+  reloadImage: () => Promise<string | null>
+}) {
   const [wrong, setWrong] = useState<ReadonlySet<number>>(() => new Set(initialWrong))
   const [confirmAll, setConfirmAll] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -97,7 +116,7 @@ function Marking({
     <>
       <p className={styles.markGuide}>{COPY.markGuide}</p>
       {section === 'A' && <p className={styles.markNote}>{COPY.markSameMeaning}</p>}
-      {imageUrl !== null && <MyPhoto src={imageUrl} />}
+      {imageUrl !== null && <MyPhoto src={imageUrl} reload={reloadImage} />}
       <ul className={styles.markList}>
         {items.map((item) => {
           const isWrong = wrong.has(item.no)
@@ -165,11 +184,27 @@ function Marking({
   )
 }
 
-/** 내가 올린 사진(W-4 M2) — 가로 가득·높이 200 잘림 + 크게 보기. 못 불러오면(지운 사진·만료) 자리째 숨긴다 */
-function MyPhoto({ src }: { src: string }) {
+/**
+ * 내가 올린 사진(W-4 M2) — 가로 가득·높이 200 잘림 + 크게 보기.
+ * 못 불러오면 정답 조회를 한 번 다시 받아 새 주소로 바꾸고(만료), 그래도 안 되면 보관 기간 안내(지운 사진, #225)
+ */
+function MyPhoto({ src, reload }: { src: string; reload: () => Promise<string | null> }) {
   const [open, setOpen] = useState(false)
-  const [broken, setBroken] = useState(false)
-  if (broken) return null
+  const [retried, setRetried] = useState(false)
+  const [expired, setExpired] = useState(false)
+
+  async function handleError() {
+    if (retried) {
+      setExpired(true)
+      return
+    }
+    setRetried(true)
+    const next = await reload()
+    // 새 주소가 없거나 같은 주소면 img가 다시 불러오지 않으니 여기서 끝낸다
+    if (next === null || next === src) setExpired(true)
+  }
+
+  if (expired) return <p className={styles.markNote}>{COPY.photoExpired}</p>
   return (
     <>
       <button
@@ -178,7 +213,7 @@ function MyPhoto({ src }: { src: string }) {
         aria-label={`${COPY.myPhoto} ${COPY.zoom}`}
         onClick={() => setOpen(true)}
       >
-        <img src={src} alt="" className={styles.myPhotoImg} onError={() => setBroken(true)} />
+        <img src={src} alt="" className={styles.myPhotoImg} onError={() => void handleError()} />
         <span className={styles.zoomChip} aria-hidden>
           <Maximize2 size={16} strokeWidth={2.4} />
           {COPY.zoom}
@@ -197,22 +232,30 @@ function MyPhoto({ src }: { src: string }) {
 
 /**
  * 정답과 회색 보조 글(W-4 M3) — B는 문제(우리말 뜻), D는 힌트, A·C는 정답만.
- * A는 다른 정답이 있으면 아래에 "다른 정답 …". 결과(W-5)의 틀린 번호 줄도 같은 모양
+ * A는 정답에 없는 다른 정답이 있으면 아래에 "다른 정답 …". 결과(W-5)의 틀린 번호 줄도 같은 모양
  */
 export function AnswerLines({ section, item }: { section: WordTestSection; item: AnswerItem }) {
   const sub = section === 'B' ? item.prompt : section === 'D' ? item.hint : null
   const english = section !== 'A'
+  const extra = section === 'A' ? extraAccepted(item) : []
   return (
     <span className={styles.answerLines}>
       <span className={styles.answerText} lang={english ? 'en' : undefined}>
         {item.answer}
       </span>
       {sub !== null && sub !== '' && <span className={styles.answerSub}>{sub}</span>}
-      {section === 'A' && item.accepted.length > 0 && (
-        <span className={styles.answerSub}>{COPY.markAccepted(item.accepted)}</span>
-      )}
+      {extra.length > 0 && <span className={styles.answerSub}>{COPY.markAccepted(extra)}</span>}
     </span>
   )
+}
+
+/**
+ * 정답 글에 이미 보이는 말을 뺀 다른 정답(#225). 실제 A 문항의 accepted는 정답을 쉼표로 나눈 조각이라
+ * ("권위, 당국" → 권위·당국) 그대로 보이면 같은 말이 되풀이된다
+ */
+function extraAccepted(item: Pick<AnswerItem, 'answer' | 'accepted'>): string[] {
+  const shown = new Set(item.answer.split(',').map((part) => part.trim()))
+  return item.accepted.filter((text) => !shown.has(text.trim()))
 }
 
 /** 모두 맞음 표시(W-5 R7) — 결과 화면에서 */
