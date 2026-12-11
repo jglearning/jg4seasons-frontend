@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
-import { resetAdminMock } from '../../mocks/adminData'
+import { resetAdminMock, STUDENT_MOCK } from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { resetTeacherMock } from '../../mocks/teacherData'
@@ -173,6 +173,63 @@ describe('T-04 학생 상세', () => {
 
     await user.click(within(result).getByRole('button', { name: '코드 닫기' }))
     expect(screen.queryByText(code)).not.toBeInTheDocument()
+  })
+
+  it('새 개인 코드를 적으면 그 번호로 재발급(본문 personalCode)', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/students/301')
+    await user.click(await screen.findByRole('button', { name: '개인 코드 재발급' }))
+
+    const confirm = screen.getByRole('group', { name: '개인 코드 재발급 확인' })
+    const input = within(confirm).getByRole('textbox', { name: '새 개인 코드(선택)' })
+    expect(input).toHaveAttribute('inputmode', 'numeric')
+    expect(input).toHaveAttribute('maxlength', '4')
+    expect(confirm).toHaveTextContent('비우면 자동 발급')
+    await user.type(input, '0423')
+    await user.click(within(confirm).getByRole('button', { name: '재발급' }))
+
+    const result = await screen.findByRole('status')
+    expect(result).toHaveTextContent('김민준 새 개인 코드 0423')
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/teacher/students/301/personal-code/regenerate',
+        body: { personalCode: '0423' },
+      },
+    ])
+
+    // 다시 열면 입력 칸은 비어 있다(평문을 남기지 않음)
+    await user.click(screen.getByRole('button', { name: '개인 코드 재발급' }))
+    expect(screen.getByRole('textbox', { name: '새 개인 코드(선택)' })).toHaveValue('')
+  })
+
+  it('409 PERSONAL_CODE_TAKEN: 칸 옆 문구, 결과 없음, 확인 칸 그대로', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/students/301')
+    await user.click(await screen.findByRole('button', { name: '개인 코드 재발급' }))
+
+    const confirm = screen.getByRole('group', { name: '개인 코드 재발급 확인' })
+    const input = within(confirm).getByRole('textbox', { name: '새 개인 코드(선택)' })
+    await user.type(input, STUDENT_MOCK.takenCode)
+    await user.click(within(confirm).getByRole('button', { name: '재발급' }))
+
+    expect(await within(confirm).findByText('이미 쓰는 개인 코드입니다')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(within(confirm).getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('형식 오류(400 personalCode)는 칸 옆에 서버 문구', async () => {
+    const user = userEvent.setup()
+    renderAt('/teacher/classes/12/students/301')
+    await user.click(await screen.findByRole('button', { name: '개인 코드 재발급' }))
+
+    const confirm = screen.getByRole('group', { name: '개인 코드 재발급 확인' })
+    await user.type(within(confirm).getByRole('textbox', { name: '새 개인 코드(선택)' }), '12')
+    await user.click(within(confirm).getByRole('button', { name: '재발급' }))
+
+    expect(await within(confirm).findByText('숫자 4자리')).toBeInTheDocument()
+    expect(within(confirm).getAllByRole('alert')).toHaveLength(1)
   })
 
   it('재발급 취소면 요청하지 않는다', async () => {

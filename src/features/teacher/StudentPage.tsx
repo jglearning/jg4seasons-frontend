@@ -16,6 +16,8 @@ import {
   type StudentTrack,
 } from './teacherApi'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
+import { TextField } from '../../shared/ui/TextField'
+import type { Copy } from '../../shared/errorMessage'
 import { useSubmit } from '../../shared/useSubmit'
 import styles from './Teacher.module.css'
 
@@ -147,7 +149,11 @@ function LessonCard({ lesson }: { lesson: StudentLesson }) {
 }
 
 // 머리(왼쪽 제목 · 오른쪽 "개인 코드 재발급" 버튼) + 그 아래 확인 칸·결과 상자.
-// 개인 코드 재발급 — 확인 한 번 뒤 요청, 새 코드는 이 컴포넌트 state에만(나가면 사라짐)
+// 개인 코드 재발급 — 확인 한 번 뒤 요청, 새 코드는 이 컴포넌트 state에만(나가면 사라짐).
+// 확인 칸에서 새 번호를 정할 수 있다(선택, ADR 0050). 형식은 서버가 검사(400 personalCode),
+// 학원에서 이미 쓰는 번호(이 학생의 지금 번호 포함)는 409 — 아무것도 바뀌지 않는다
+const REGENERATE_COPY: Copy = { codes: { PERSONAL_CODE_TAKEN: '이미 쓰는 개인 코드입니다' } }
+
 function HeadWithRegenerate({
   studentId,
   name,
@@ -159,17 +165,27 @@ function HeadWithRegenerate({
 }) {
   const [step, setStep] = useState<'idle' | 'confirm'>('idle')
   const [code, setCode] = useState<string | null>(null)
-  const submit = useSubmit()
+  const [chosen, setChosen] = useState('')
+  const submit = useSubmit(REGENERATE_COPY)
 
   async function regenerate() {
-    const issued = await submit.run(() => regeneratePersonalCode(studentId))
+    const issued = await submit.run(() =>
+      regeneratePersonalCode(studentId, chosen.trim() || undefined),
+    )
     if (issued !== undefined) {
       setCode(issued)
+      setChosen('')
       setStep('idle')
     }
   }
 
-  const error = submit.formError([])
+  function cancel() {
+    submit.reset()
+    setChosen('')
+    setStep('idle')
+  }
+
+  const error = submit.formError(['personalCode'], ['PERSONAL_CODE_TAKEN'])
   return (
     <>
       <div className={`${styles.head} ${styles.headWrap}`}>
@@ -206,6 +222,17 @@ function HeadWithRegenerate({
           {step === 'confirm' && (
             <div className={styles.panel} role="group" aria-label="개인 코드 재발급 확인">
               <p className={styles.notice}>재발급하면 지금 개인 코드로는 들어갈 수 없습니다</p>
+              <TextField
+                size="teacher"
+                label="새 개인 코드(선택)"
+                hint="숫자 4자리. 비우면 자동 발급"
+                value={chosen}
+                onChange={(e) => setChosen(e.target.value)}
+                inputMode="numeric"
+                maxLength={4}
+                autoComplete="off"
+                error={submit.fieldError('personalCode', ['PERSONAL_CODE_TAKEN'])}
+              />
               {error && (
                 <p className={styles.formError} role="alert">
                   {error}
@@ -215,14 +242,7 @@ function HeadWithRegenerate({
                 <Button size="teacher" onClick={() => void regenerate()} disabled={submit.pending}>
                   {submit.pending ? '재발급 중' : '재발급'}
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="teacher"
-                  onClick={() => {
-                    submit.reset()
-                    setStep('idle')
-                  }}
-                >
+                <Button variant="secondary" size="teacher" onClick={cancel}>
                   취소
                 </Button>
               </div>

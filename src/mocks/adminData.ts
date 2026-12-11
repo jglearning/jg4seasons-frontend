@@ -217,6 +217,8 @@ export const STUDENT_MOCK = {
   inactiveName: '문하준',
   /** 이 이름으로 만들면 서버가 400 VALIDATION(칸 오류)을 낸다 */
   invalidName: '오류',
+  /** 학원에서 이미 쓰는 개인 코드(학생 목 세션의 코드) — 지정하면 409 PERSONAL_CODE_TAKEN */
+  takenCode: '3817',
 }
 
 export function resetStudentMock() {
@@ -290,12 +292,23 @@ export function mockStudent(studentId: number) {
   return row === undefined ? undefined : { ...row }
 }
 
-/** 교사 목의 개인 코드 재발급(4.8) — 관리자 재발급과 같은 코드 규칙(학원 안에서 겹치지 않음) */
-export function mockRegeneratePersonalCode(studentId: number): string | undefined {
+/** 지정 개인 코드(ADR 0050)의 판정 — 숫자 4자리 문자열만, 학원에서 한 번이라도 쓴 번호(퇴원생·자기 번호 포함)는 taken */
+export function mockChosenCode(code: string): 'invalid' | 'taken' | 'ok' {
+  if (!/^[0-9]{4}$/.test(code)) return 'invalid'
+  return usedCodes.has(code) ? 'taken' : 'ok'
+}
+
+/**
+ * 교사 목의 개인 코드 재발급(4.8) — 관리자 재발급과 같은 코드 규칙(학원 안에서 겹치지 않음).
+ * chosen이 있으면 그 번호(판정은 부르는 쪽이 mockChosenCode로 먼저)
+ */
+export function mockRegeneratePersonalCode(studentId: number, chosen?: string): string | undefined {
   const row = students.find((s) => s.id === studentId)
   if (row === undefined) return undefined
   row.codeIssuedAt = '2026-12-19T11:00:00Z'
-  return newPersonalCode()
+  if (chosen === undefined) return newPersonalCode()
+  usedCodes.add(chosen)
+  return chosen
 }
 
 // 학생 선언 뒤에 불러야 한다(resetStudentMock이 위 let을 쓴다)
@@ -751,14 +764,36 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       const list = Array.isArray(body.students) ? (body.students as Record<string, unknown>[]) : []
       if (list.length === 0 || list.length > 50)
         return validation(request, [{ field: 'students', message: '학생은 1~50명' }])
+      // 지정 개인 코드(ADR 0050): 없거나 ""이면 무작위. 오류 순서는 서버와 같게 400(형식·같은 요청 중복) → 409
+      const chosen = list.map((item) =>
+        typeof item.personalCode === 'string' && item.personalCode !== ''
+          ? item.personalCode
+          : undefined,
+      )
       const errors: Array<{ field: string; message: string }> = []
       list.forEach((item, i) => {
         const name = String(item.name ?? '').trim()
         if (name === '' || name.length > 30 || name === STUDENT_MOCK.invalidName)
           errors.push({ field: `students[${i}].name`, message: '이름은 1~30자' })
+        const code = chosen[i]
+        if (code === undefined) return
+        if (mockChosenCode(code) === 'invalid')
+          errors.push({ field: `students[${i}].personalCode`, message: '숫자 4자리' })
+        else if (chosen.indexOf(code) < i)
+          errors.push({
+            field: `students[${i}].personalCode`,
+            message: '같은 번호가 이 목록에 있습니다',
+          })
       })
       if (errors.length > 0) return validation(request, errors)
-      const created = list.map((item) => {
+      const taken = chosen.flatMap((code, i) =>
+        code !== undefined && mockChosenCode(code) === 'taken' ? [i] : [],
+      )
+      if (taken.length > 0)
+        return problem(request, 409, 'PERSONAL_CODE_TAKEN', '이미 쓰는 개인 코드예요', {
+          indexes: taken,
+        })
+      const created = list.map((item, i) => {
         const student: StudentRow = {
           id: nextId++,
           classId,
@@ -770,7 +805,9 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
           lastLoginAt: null,
         }
         students.push(student)
-        return { id: student.id, name: student.name, personalCode: newPersonalCode() }
+        const code = chosen[i]
+        if (code !== undefined) usedCodes.add(code)
+        return { id: student.id, name: student.name, personalCode: code ?? newPersonalCode() }
       })
       syncStudentCounts()
       return HttpResponse.json<Schemas['StudentCreatedResponse']>({ created }, { status: 201 })

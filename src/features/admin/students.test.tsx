@@ -355,6 +355,125 @@ describe('A-02 학생 추가', () => {
     expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
   })
 
+  it('개인 코드 칸: 적은 줄만 personalCode를 보내고, 결과 카드에 그 번호', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students/new')
+    await screen.findByRole('heading', { name: '겨울 그린 A반 학생 추가' })
+
+    const row1 = screen.getByRole('group', { name: '1번 학생' })
+    const row2 = screen.getByRole('group', { name: '2번 학생' })
+    const code1 = within(row1).getByRole('textbox', { name: '개인 코드' })
+    expect(code1).toHaveAttribute('inputmode', 'numeric')
+    expect(code1).toHaveAttribute('maxlength', '4')
+    await user.type(within(row1).getByRole('textbox', { name: '이름' }), '번호학생')
+    await user.type(code1, '0423')
+    await user.type(within(row2).getByRole('textbox', { name: '2번 학생 이름' }), '무작위')
+    await user.click(screen.getByRole('button', { name: '2명 등록' }))
+
+    const result = await screen.findByRole('table', { name: '개인 코드' })
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/admin/classes/12/students',
+        body: { students: [{ name: '번호학생', personalCode: '0423' }, { name: '무작위' }] },
+      },
+    ])
+    expect(within(result).getByRole('row', { name: /번호학생/ })).toHaveTextContent('0423')
+  })
+
+  it('개인 코드만 적은 줄도 보낸다(이름 칸 오류는 서버가)', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students/new')
+    await screen.findByRole('heading', { name: '겨울 그린 A반 학생 추가' })
+
+    const row1 = screen.getByRole('group', { name: '1번 학생' })
+    await user.type(within(row1).getByRole('textbox', { name: '개인 코드' }), '0423')
+    await user.click(screen.getByRole('button', { name: '1명 등록' }))
+
+    expect(await within(row1).findByText('이름은 1~30자')).toBeInTheDocument()
+    expect(sent).toHaveLength(1)
+  })
+
+  it('409 PERSONAL_CODE_TAKEN: indexes 줄의 개인 코드 칸에만 "이미 쓰는 개인 코드", 아무도 등록 안 됨', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students/new')
+    await screen.findByRole('heading', { name: '겨울 그린 A반 학생 추가' })
+
+    // 1번 줄은 비워 둔다(안 보냄) — indexes [0]은 2번 줄이어야 한다
+    const row2 = screen.getByRole('group', { name: '2번 학생' })
+    const row3 = screen.getByRole('group', { name: '3번 학생' })
+    await user.type(within(row2).getByRole('textbox', { name: '2번 학생 이름' }), '겹침')
+    await user.type(
+      within(row2).getByRole('textbox', { name: '2번 학생 개인 코드' }),
+      STUDENT_MOCK.takenCode,
+    )
+    await user.type(within(row3).getByRole('textbox', { name: '3번 학생 이름' }), '괜찮음')
+    await user.type(within(row3).getByRole('textbox', { name: '3번 학생 개인 코드' }), '0424')
+    await user.click(screen.getByRole('button', { name: '2명 등록' }))
+
+    const code2 = within(row2).getByRole('textbox', { name: '2번 학생 개인 코드' })
+    expect(await within(row2).findByText('이미 쓰는 개인 코드입니다')).toBeInTheDocument()
+    expect(code2).toHaveAttribute('aria-invalid', 'true')
+    expect(within(row3).getByRole('textbox', { name: '3번 학생 개인 코드' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    // 칸 옆에 보였으니 폼 아래 일반 오류는 없다
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByRole('table', { name: '개인 코드' })).not.toBeInTheDocument()
+
+    // 명단에도 아무도 생기지 않았다
+    await user.click(screen.getByRole('link', { name: '← 학생 명단' }))
+    const table = await rosterTable()
+    expect(within(table).queryByRole('row', { name: /괜찮음/ })).not.toBeInTheDocument()
+  })
+
+  it('409인데 indexes가 없으면 폼 아래에 문구', async () => {
+    server.use(
+      http.post('*/api/v1/admin/classes/:id/students', () =>
+        HttpResponse.json(
+          { code: 'PERSONAL_CODE_TAKEN', title: '이미 쓰는 번호예요', status: 409 },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students/new')
+    await screen.findByRole('heading', { name: '겨울 그린 A반 학생 추가' })
+
+    const row1 = screen.getByRole('group', { name: '1번 학생' })
+    await user.type(within(row1).getByRole('textbox', { name: '이름' }), '새학생')
+    await user.type(within(row1).getByRole('textbox', { name: '개인 코드' }), '0423')
+    await user.click(screen.getByRole('button', { name: '1명 등록' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 쓰는 개인 코드입니다')
+    expect(within(row1).getByRole('textbox', { name: '개인 코드' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+  })
+
+  it('같은 요청 안 겹친 번호(400 students[i].personalCode)는 그 줄 개인 코드 칸에', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students/new')
+    await screen.findByRole('heading', { name: '겨울 그린 A반 학생 추가' })
+
+    const row1 = screen.getByRole('group', { name: '1번 학생' })
+    const row2 = screen.getByRole('group', { name: '2번 학생' })
+    await user.type(within(row1).getByRole('textbox', { name: '이름' }), '첫째')
+    await user.type(within(row1).getByRole('textbox', { name: '개인 코드' }), '0423')
+    await user.type(within(row2).getByRole('textbox', { name: '2번 학생 이름' }), '둘째')
+    await user.type(within(row2).getByRole('textbox', { name: '2번 학생 개인 코드' }), '0423')
+    await user.click(screen.getByRole('button', { name: '2명 등록' }))
+
+    expect(await within(row2).findByText('같은 번호가 이 목록에 있습니다')).toBeInTheDocument()
+    expect(within(row1).getByRole('textbox', { name: '개인 코드' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
+  })
+
   it('줄 추가·지우기 — 마지막 한 줄은 지울 수 없다', async () => {
     const user = userEvent.setup()
     renderAt('/admin/classes/12/students/new')
@@ -365,7 +484,7 @@ describe('A-02 학생 추가', () => {
       [...document.querySelectorAll('form label')]
         .filter((l) => !/srOnly/.test(l.className))
         .map((l) => l.textContent)
-    expect(visibleLabels()).toEqual(['이름', '학교', '학년'])
+    expect(visibleLabels()).toEqual(['이름', '학교', '학년', '개인 코드'])
 
     await user.click(screen.getByRole('button', { name: '줄 추가' }))
     expect(screen.getAllByRole('group', { name: /번 학생$/ })).toHaveLength(4)
@@ -374,7 +493,7 @@ describe('A-02 학생 추가', () => {
       await user.click(screen.getByRole('button', { name: `${n}번 줄 지우기` }))
     expect(screen.getAllByRole('group', { name: /번 학생$/ })).toHaveLength(1)
     expect(screen.getByRole('button', { name: '1번 줄 지우기' })).toBeDisabled()
-    expect(visibleLabels()).toEqual(['이름', '학교', '학년'])
+    expect(visibleLabels()).toEqual(['이름', '학교', '학년', '개인 코드'])
   })
 })
 
