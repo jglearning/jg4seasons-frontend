@@ -24,7 +24,9 @@ beforeEach(() => {
   matrixUrls = []
   server.events.on('request:start', ({ request }) => {
     const url = new URL(request.url)
-    if (url.pathname.endsWith('/matrix')) matrixUrls.push(url.pathname + url.search)
+    // 듣기 매트릭스만(단어시험 탭 매트릭스는 matrixWordTest.test.tsx)
+    if (url.pathname.endsWith('/matrix') && !url.pathname.endsWith('/word-tests/matrix'))
+      matrixUrls.push(url.pathname + url.search)
   })
 })
 

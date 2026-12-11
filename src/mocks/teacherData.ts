@@ -7,6 +7,7 @@ import {
   mockRegeneratePersonalCode,
   mockStudent,
 } from './adminData'
+import { teacherHasSection, teacherSubmission, WORD_TEST_MOCK } from './wordTestData'
 
 // 교사 화면 목(03 §4.1~§4.8, BE #28 계약). 서버가 하는 계산(열림·밀림·완료 수·휴강 밀기)은
 // 목 서버가 대신 한다 — 화면은 이 값을 표시만 한다. 반·명단은 관리자 목(adminData)을 그대로 읽는다.
@@ -157,6 +158,21 @@ function sessionsOf(c: MockClass): Session[] {
     isCurrent: r === current,
     opened: r.date <= TEACHER_MOCK.today,
   }))
+}
+
+/** 매트릭스 범위(fromSeq·toSeq). 없으면 지금 회차가 든 8개 묶음(수업 전이면 첫 묶음), 이상하면 undefined(400) */
+function rangeOf(sessions: Session[], url: URL): [number, number] | undefined {
+  const from = url.searchParams.get('fromSeq')
+  const to = url.searchParams.get('toSeq')
+  if (from === null && to === null) {
+    const seq = sessions.find((s) => s.isCurrent)?.seq ?? 1
+    const start = Math.floor((seq - 1) / GROUP) * GROUP + 1
+    return [start, start + GROUP - 1]
+  }
+  const range: [number, number] = [Number(from), Number(to)]
+  if (!Number.isInteger(range[0]) || !Number.isInteger(range[1]) || range[0] > range[1])
+    return undefined
+  return range
 }
 
 function sessionItems(c: MockClass): Schemas['SessionItem'][] {
@@ -402,20 +418,8 @@ export function teacherHandlers({
       if (c instanceof Response) return c
 
       const sessions = sessionsOf(c)
-      const url = new URL(request.url)
-      const from = url.searchParams.get('fromSeq')
-      const to = url.searchParams.get('toSeq')
-      let range: [number, number]
-      if (from === null && to === null) {
-        // 기본: 지금 회차가 든 8개 묶음(수업 전이면 첫 묶음)
-        const seq = sessions.find((s) => s.isCurrent)?.seq ?? 1
-        const start = Math.floor((seq - 1) / GROUP) * GROUP + 1
-        range = [start, start + GROUP - 1]
-      } else {
-        range = [Number(from), Number(to)]
-        if (!Number.isInteger(range[0]) || !Number.isInteger(range[1]) || range[0] > range[1])
-          return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
-      }
+      const range = rangeOf(sessions, new URL(request.url))
+      if (range === undefined) return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
       const inRange = sessions.filter((s) => s.seq >= range[0] && s.seq <= range[1])
       const codes = new Set(inRange.map((s) => s.lesson.code))
       const cells: Schemas['MatrixResponse']['cells'] = {}
@@ -429,6 +433,66 @@ export function teacherHandlers({
         sessions: inRange,
         students: mockActiveStudents(c.id),
         cells,
+      })
+    }),
+
+    // T-03 단어시험 탭(#229) — 백엔드에 요청한 꼴(12/12, 아직 계약 없음): 매트릭스와 같은 범위 규칙 +
+    // 회차 hasTest, 칸은 학생·회차·영역의 마지막 제출(없으면 키 없음), summary는 지금 회차의 낸 학생·표시 대기 수
+    http.get('*/api/v1/teacher/classes/:classId/word-tests/matrix', async ({ request, params }) => {
+      await delay()
+      const c = classFor(request, params.classId)
+      if (c instanceof Response) return c
+      if (!WORD_TEST_MOCK.featureEnabled)
+        return problem(request, 404, 'FEATURE_DISABLED', '이 학원은 단어시험을 쓰지 않습니다')
+      const url = new URL(request.url)
+      const section = url.searchParams.get('section')
+      if (section !== 'A' && section !== 'B' && section !== 'C' && section !== 'D')
+        return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
+      const sessions = sessionsOf(c)
+      const range = rangeOf(sessions, url)
+      if (range === undefined) return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
+      const inRange = sessions
+        .filter((s) => s.seq >= range[0] && s.seq <= range[1])
+        .map((s) => ({ ...s, hasTest: teacherHasSection(s.lesson.code, section) }))
+      const students = mockActiveStudents(c.id)
+      const cellOf = (i: number, studentId: number, code: string) =>
+        teacherSubmission(i, studentId, code, section)
+      const cells: Record<string, Record<string, unknown>> = {}
+      students.forEach((student, i) => {
+        const row: Record<string, unknown> = {}
+        for (const s of inRange) {
+          if (!s.opened || !s.hasTest) continue
+          const sub = cellOf(i, student.id, s.lesson.code)
+          if (sub === null) continue
+          row[s.lesson.code] = {
+            id: sub.id,
+            status: sub.status,
+            gradingMode: sub.gradingMode,
+            score: sub.score,
+            total: sub.total,
+            attemptNo: sub.attemptNo,
+            submittedAt: sub.submittedAt,
+          }
+        }
+        if (Object.keys(row).length > 0) cells[String(student.id)] = row
+      })
+      const current = sessions.find((s) => s.isCurrent)
+      const currentSubs =
+        current !== undefined && teacherHasSection(current.lesson.code, section)
+          ? students.map((st, i) => cellOf(i, st.id, current.lesson.code))
+          : undefined
+      return HttpResponse.json({
+        class: { id: c.id, name: c.name, level: c.level },
+        sessions: inRange,
+        students,
+        cells,
+        summary:
+          currentSubs === undefined
+            ? null
+            : {
+                submitted: currentSubs.filter((s) => s !== null).length,
+                confirming: currentSubs.filter((s) => s?.status === 'confirming').length,
+              },
       })
     }),
 

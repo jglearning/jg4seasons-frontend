@@ -191,6 +191,17 @@
   margin-bottom: var(--space-4);
 }
 
+/* 묶음 탭 + 단어시험 영역 탭 한 줄(#229), 좁으면 아래로 */
+.tabRow {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+
+.tabRow .groups {
+  flex: 1 1 300px;
+}
+
 .studentName {
   font-weight: 500;
 }
@@ -418,6 +429,35 @@
 .wordTestNote {
   margin-top: var(--space-2);
   font-size: 13px;
+}
+
+/* T-03 단어시험 탭 점수 칸(#229) — 글자 링크, 누르는 곳은 매트릭스 알약 크기(36×26) 이상 */
+.scoreLink,
+.scoreSample {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 26px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-underline-offset: 3px;
+}
+
+.scoreLink {
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.scoreSample {
+  text-decoration: underline;
+}
+
+/* T-03 보기(듣기·단어시험)·영역 고르기(#229) — 묶음 탭과 같은 ModeTabs */
+.viewTabs {
+  max-width: 240px;
+  margin-bottom: var(--space-3);
 }
 
 /* 알약을 감싼 링크 — 밑줄 없이 알약만, 링크 상자(누르는 곳·포커스 링)를 알약 크기에 맞춘다 */

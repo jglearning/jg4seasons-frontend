@@ -5,7 +5,7 @@ import { applyMockSession } from './mockSession'
 import { seedSelfSubmission, seedWordTestSubmission, WORD_TEST_MOCK } from './wordTestData'
 
 // dev:mock 주소 스위치: ?level=(학생 레벨) · ?as=(로그인한 역할로 시작)
-// · ?wordTest=off(학원 단어시험 기능 꺼짐 — 학생 요청 404 FEATURE_DISABLED, 이 탭을 새로 불러올 때까지, #227)
+// · ?wordTest=off(학원 단어시험 기능 꺼짐 — 학생 요청·교사 T-03 단어시험 탭 404 FEATURE_DISABLED, 이 탭을 새로 불러올 때까지, #227·#229)
 applyMockLevel()
 applyMockSession()
 if (new URLSearchParams(window.location.search).get('wordTest') === 'off') {

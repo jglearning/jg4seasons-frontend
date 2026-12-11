@@ -33,6 +33,36 @@ export function statusLook(status: string, mode?: TeacherGradingMode): Look {
   return (STATUS as Partial<Record<string, Look>>)[status] ?? STATUS.confirming
 }
 
+/**
+ * T-03 단어시험 탭 칸(#229) — 서버 칸·회차 값을 모양으로만 바꾼다.
+ * score: 채점 끝 점수(글자 링크, T-05와 같음) · pill: 그 밖의 제출(상태 알약 링크) · none: 시험이 있는데 안 냄("—") ·
+ * empty: 시험 없음·수업 전(빈 회색 알약, 듣기의 수업 전과 같음)
+ */
+export type WordTestCellLook =
+  | { kind: 'score'; text: string; label: string }
+  | { kind: 'pill'; look: Look; label: string }
+  | { kind: 'none'; label: string }
+  | { kind: 'empty'; label: string }
+
+export function wordTestCellLook(
+  session: { hasTest: boolean; opened: boolean },
+  submission:
+    | { status: string; gradingMode?: TeacherGradingMode; score: number | null; total: number }
+    | undefined,
+): WordTestCellLook {
+  if (submission !== undefined) {
+    if (submission.status === 'graded' && submission.score !== null) {
+      const text = `${submission.score}/${submission.total}`
+      return { kind: 'score', text, label: text }
+    }
+    const look = statusLook(submission.status, submission.gradingMode)
+    return { kind: 'pill', look, label: look.text }
+  }
+  if (!session.opened) return { kind: 'empty', label: '수업 전' }
+  if (!session.hasTest) return { kind: 'empty', label: '시험 없음' }
+  return { kind: 'none', label: '안 냄' }
+}
+
 const RESULT: Record<TeacherWordTestResult, Look> = {
   correct: { status: 'completed', text: '맞음' },
   wrong: { status: 'overdue', text: '틀림' },

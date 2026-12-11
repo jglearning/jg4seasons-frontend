@@ -550,9 +550,31 @@ export const TEACHER_WORD_TEST_MOCK = {
   wrongNos: [7, 14, 21, 28] as readonly number[],
 }
 
-/** 교사 목 제출 id — 학생 id와 영역으로 */
-export function teacherSubmissionId(studentId: number, section: WordTestSection): number {
-  return TEACHER_WORD_TEST_MOCK.idBase + studentId * 10 + SECTIONS.indexOf(section)
+// T-03 단어시험 탭(#229)이 여러 회차를 부르므로 제출 id에 회차 자리를 더한다 — 자리 0 = L2-B1-05(T-05 테스트의 id 그대로),
+// 그 밖의 회차는 처음 부른 순서로 1, 2, …(상세가 id에서 회차를 되찾는다)
+const TEACHER_DEFAULT_LESSON = 'L2-B1-05'
+const LESSON_SLOT = 100_000
+const lessonSlots: string[] = [TEACHER_DEFAULT_LESSON]
+
+function lessonSlot(lessonCode: string): number {
+  const at = lessonSlots.indexOf(lessonCode)
+  if (at >= 0) return at
+  lessonSlots.push(lessonCode)
+  return lessonSlots.length - 1
+}
+
+/** 교사 목 제출 id — 학생 id·영역(·회차)으로 */
+export function teacherSubmissionId(
+  studentId: number,
+  section: WordTestSection,
+  lessonCode: string = TEACHER_DEFAULT_LESSON,
+): number {
+  return (
+    TEACHER_WORD_TEST_MOCK.idBase +
+    lessonSlot(lessonCode) * LESSON_SLOT +
+    studentId * 10 +
+    SECTIONS.indexOf(section)
+  )
 }
 
 type AiKind = 'graded' | 'gradedNoImage' | 'grading' | 'failed' | 'none'
@@ -560,22 +582,36 @@ const AI_KINDS: AiKind[] = ['graded', 'gradedNoImage', 'grading', 'failed', 'non
 type SelfKind = 'marked' | 'markedEdited' | 'confirming' | 'markedNoImage' | 'none'
 const SELF_KINDS: SelfKind[] = ['marked', 'markedEdited', 'confirming', 'markedNoImage', 'none']
 
+/** 회차 번호(코드 끝 두 자리) */
+const lessonNumber = (lessonCode: string) => Number(/(\d+)$/.exec(lessonCode)?.[1] ?? 0)
+
+/**
+ * 회차별 채점 방식 — 1회차는 스스로 채점으로 바꾸기 전 AI 채점 제출(T-03 탭에서 채점 중·실패 칸 확인용, #229).
+ * 그 밖은 TEACHER_WORD_TEST_MOCK.gradingMode
+ */
+function teacherModeOf(lessonCode: string): 'self' | 'ai' {
+  return lessonNumber(lessonCode) === 1 ? 'ai' : TEACHER_WORD_TEST_MOCK.gradingMode
+}
+
 /** 그 영역을 교사 목에서 부를 수 있나 — 없으면 404 NOT_FOUND */
-function teacherHasSection(lessonCode: string, section: WordTestSection): boolean {
-  if (TEACHER_WORD_TEST_MOCK.gradingMode === 'ai' && section !== 'B') return false
+export function teacherHasSection(lessonCode: string, section: WordTestSection): boolean {
+  if (teacherModeOf(lessonCode) === 'ai' && section !== 'B') return false
   return hasItems(lessonCode, section)
 }
 
-function teacherSubmission(
+export function teacherSubmission(
   studentIndex: number,
   studentId: number,
   lessonCode: string,
   section: WordTestSection,
 ) {
-  const mode = TEACHER_WORD_TEST_MOCK.gradingMode
+  const mode = teacherModeOf(lessonCode)
+  // 회차마다 결과를 돌려 섞는다(L2-B1-05는 0 — T-05 테스트 값 그대로)
+  const shift = (((lessonNumber(lessonCode) - 5) % 5) + 5) % 5
+  studentIndex += shift
   const minute = String(10 + (studentIndex % 40)).padStart(2, '0')
   const base = {
-    id: teacherSubmissionId(studentId, section),
+    id: teacherSubmissionId(studentId, section, lessonCode),
     lessonCode,
     section,
     attemptNo: 1 + (studentIndex % 2),
@@ -682,15 +718,22 @@ export function wordTestTeacherHandlers({ problem, currentUser }: Helpers): AnyH
       await delay()
       const denied = staffOnly(request)
       if (denied) return denied
-      // 제출 id에서 학생·영역을 되찾는다(teacherSubmissionId). 회차는 dev 확인용 L2-B1-05 고정
-      const rest10 = Number(params.id) - TEACHER_WORD_TEST_MOCK.idBase
+      // 제출 id에서 회차·학생·영역을 되찾는다(teacherSubmissionId)
+      const offset = Number(params.id) - TEACHER_WORD_TEST_MOCK.idBase
+      const lessonCode = lessonSlots[Math.floor(offset / LESSON_SLOT)]
+      const rest10 = offset % LESSON_SLOT
       const studentId = Math.floor(rest10 / 10)
       const section = SECTIONS[rest10 % 10]
       const student = rest10 > 0 ? mockStudent(studentId) : undefined
-      if (student === undefined || section === undefined || !teacherHasSection('L2-B1-05', section))
+      if (
+        lessonCode === undefined ||
+        student === undefined ||
+        section === undefined ||
+        !teacherHasSection(lessonCode, section)
+      )
         return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없습니다')
       const index = mockActiveStudents(student.classId).findIndex((s) => s.id === studentId)
-      const s = teacherSubmission(index, studentId, 'L2-B1-05', section)
+      const s = teacherSubmission(index, studentId, lessonCode, section)
       if (s === null) return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없습니다')
       const { items, ...rest } = s
       return HttpResponse.json({

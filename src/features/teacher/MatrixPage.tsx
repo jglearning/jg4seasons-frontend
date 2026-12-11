@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ApiError } from '../../api/errors'
 import { errorMessage } from '../../shared/errorMessage'
+import { SECTION_LABEL, SECTIONS } from '../../shared/wordTestHub'
 import { levelProps } from '../../shared/level'
 import { setPreviewSession } from '../../shared/previewSession'
 import { useSubmit } from '../../shared/useSubmit'
@@ -12,20 +14,21 @@ import { ModeTabs } from '../../shared/ui/ModeTabs'
 import { StatusPill } from '../../shared/ui/StatusPill'
 import { Table, type Column } from '../../shared/ui/Table'
 import { shortDate } from '../../shared/dates'
-import { cellLook, GROUP_SIZE, matrixGroups, monthDay } from './format'
+import { cellLook, GROUP_SIZE, matrixGroups } from './format'
+import { SessionHeader } from './SessionHeader'
 import {
   enterPreview,
   matrixQuery,
   sessionsQuery,
   teacherClassesQuery,
   type Matrix,
-  type MatrixSession,
   type MatrixStudent,
   type SeqRange,
 } from './teacherApi'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import styles from './Teacher.module.css'
-import { lessonDayLabel } from '../../shared/lessonLabel'
+import { classWordTestMatrixQuery, type TeacherWordTestSection } from './wordTestApi'
+import { WordTestLegend, WordTestMatrixTable } from './WordTestMatrix'
 
 // T-03 반 청취 현황(03 §4.2). 학생 × 회차 표, 8회차 묶음(겨울 1·2·3)씩.
 // 칸 상태(완료·진행·미시작·밀림·수업 전)는 서버 값을 모양으로만 바꾼다(format.ts cellLook).
@@ -35,22 +38,93 @@ function groupRange(group: number): SeqRange {
   return { fromSeq: (group - 1) * GROUP_SIZE + 1, toSeq: group * GROUP_SIZE }
 }
 
+type View = 'listening' | 'wordTest'
+
+const VIEW_OPTIONS: { id: View; label: string }[] = [
+  { id: 'listening', label: '듣기' },
+  { id: 'wordTest', label: '단어시험' },
+]
+
+/** 처음 영역은 B(철자 쓰기 — 1단계부터 있던 영역, 12/12 동섭) */
+const DEFAULT_SECTION: TeacherWordTestSection = 'B'
+
+/** 주소 쿼리(?view=wordTest&section=B&group=1) — 제출 상세에서 돌아왔을 때 같은 탭·영역·묶음(#229). 이상한 값은 기본값 */
+function readParams(params: URLSearchParams) {
+  const group = Number(params.get('group'))
+  const section = params.get('section')
+  return {
+    view: (params.get('view') === 'wordTest' ? 'wordTest' : 'listening') as View,
+    section: (SECTIONS as readonly string[]).includes(section ?? '')
+      ? (section as TeacherWordTestSection)
+      : DEFAULT_SECTION,
+    // 없으면 범위 없이 요청(서버가 지금 회차가 든 묶음을 고른다)
+    group: Number.isInteger(group) && group > 0 ? group : undefined,
+  }
+}
+
+const is404 = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status === 404
+
 export function MatrixPage() {
   const classId = Number(useParams().id)
-  // 처음에는 범위 없이 요청(서버가 지금 회차가 든 묶음을 고른다). 탭을 누르면 그 묶음
-  const [group, setGroup] = useState<number | undefined>(undefined)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { view: askedView, section, group } = readParams(searchParams)
   // 학생 화면 미리보기 확인 칸(TCH-10) — 누르기 전에 교사 로그인이 끝난다는 것을 먼저 보인다
   const [preview, setPreview] = useState<PreviewMode | undefined>(undefined)
   const classes = useQuery(teacherClassesQuery)
-  const matrix = useQuery(matrixQuery(classId, group === undefined ? undefined : groupRange(group)))
+  const range = group === undefined ? undefined : groupRange(group)
+  // 단어시험 표는 듣기 보기에서도 미리 받는다 — 학원이 단어시험을 쓰는지(404 FEATURE_DISABLED면 전환을 숨김)를
+  // 이 응답으로만 안다(#227 학생 탭과 같은 기준). 받아 두면 전환이 바로 그려진다
+  const wordTest = useQuery(classWordTestMatrixQuery(classId, section, range))
+  // 404(꺼짐·허용 반 아님·API 없음)면 전환 없이 듣기만. 응답 전에도 전환을 숨겨 보였다 사라지지 않게
+  const wordTestOff = is404(wordTest.error)
+  const showViews = wordTest.isSuccess || (wordTest.isError && !wordTestOff)
+  const view: View = askedView === 'wordTest' && !wordTestOff ? 'wordTest' : 'listening'
+  const matrix = useQuery({
+    ...matrixQuery(classId, range),
+    enabled: view === 'listening',
+  })
   const sessions = useQuery(sessionsQuery(classId))
   const klass = classes.data?.items.find((c) => c.id === classId)
   const groups = matrixGroups(sessions.data?.items.at(-1)?.seq)
 
+  const setParam = (key: 'view' | 'section' | 'group', value: string | undefined) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value === undefined) next.delete(key)
+        else next.set(key, value)
+        return next
+      },
+      // 탭은 방문 기록을 쌓지 않는다 — 뒤로가기는 반 목록으로
+      { replace: true },
+    )
+
+  // 단어시험을 쓰지 않는 학원인데 주소에 view=wordTest가 남아 있으면 듣기로(주소에서도 지움)
+  useEffect(() => {
+    if (askedView === 'wordTest' && wordTestOff) setParam('view', undefined)
+    // setParam은 매번 새 함수 — 조건 값만 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedView, wordTestOff])
+
+  // 기능 꺼짐이 아닌 404(API 없음 등)로 숨겼으면 원인을 볼 수 있게 code·requestId만 기록(이름 없음)
+  const hiddenBy = is404(wordTest.error) ? wordTest.error : undefined
+  useEffect(() => {
+    if (hiddenBy !== undefined && hiddenBy.code !== 'FEATURE_DISABLED') {
+      console.warn('[wordtest] teacher matrix 404 — hidden', {
+        code: hiddenBy.code,
+        requestId: hiddenBy.requestId,
+      })
+    }
+  }, [hiddenBy])
+
   // 지금 보이는 묶음 = 응답의 첫 회차가 든 묶음(서버 기본 범위를 그대로 표시)
-  const firstSeq = matrix.data?.sessions[0]?.seq
+  const shown = view === 'wordTest' ? wordTest.data : matrix.data
+  const firstSeq = shown?.sessions[0]?.seq
   const shownGroup =
     group ?? (firstSeq === undefined ? undefined : Math.ceil(firstSeq / GROUP_SIZE))
+  const title = view === 'wordTest' ? '단어시험 현황' : '청취 현황'
+  const summary = view === 'wordTest' ? wordTest.data?.summary : undefined
 
   // 담당이 아니거나 없는 반이면 목록에 없다 → 머리글은 비우고, 매트릭스 응답(403·404) 문구를 보인다
   return (
@@ -61,7 +135,7 @@ export function MatrixPage() {
       <div className={styles.head}>
         <div>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>{klass ? `${klass.name} 청취 현황` : '청취 현황'}</h1>
+            <h1 className={styles.title}>{klass ? `${klass.name} ${title}` : title}</h1>
             {klass && (
               <LevelChip>
                 {klass.level.nameKo} · {klass.book.season}
@@ -113,48 +187,108 @@ export function MatrixPage() {
         />
       )}
 
+      {/* 단어시험을 쓰는 반만(응답 전·404면 없음). 칸은 서버 값만 — 영역 평균·낮은 점수 강조 없음 */}
+      {showViews && (
+        <div className={styles.viewTabs}>
+          <ModeTabs
+            label="보기"
+            options={VIEW_OPTIONS}
+            selected={view}
+            onSelect={(v) => setParam('view', v === 'wordTest' ? v : undefined)}
+          />
+        </div>
+      )}
+
       {klass?.current && (
         <ul className={styles.summary} aria-label="지금 회차 요약">
           <li>
             현재 {klass.current.lesson.title} · {shortDate(klass.current.scheduledDate)}
           </li>
-          <li>
-            완료 {klass.current.completed} / {klass.studentCount}
-          </li>
-          <li>진행 중 {klass.current.inProgress}</li>
-          <li>미시작 {klass.current.notStarted}</li>
-          {klass.overdueStudents > 0 && (
-            <li className={styles.summaryDanger}>
-              <TriangleAlert size={16} strokeWidth={2} aria-hidden />
-              밀린 학생 {klass.overdueStudents}명
-            </li>
+          {view === 'listening' ? (
+            <>
+              <li>
+                완료 {klass.current.completed} / {klass.studentCount}
+              </li>
+              <li>진행 중 {klass.current.inProgress}</li>
+              <li>미시작 {klass.current.notStarted}</li>
+              {klass.overdueStudents > 0 && (
+                <li className={styles.summaryDanger}>
+                  <TriangleAlert size={16} strokeWidth={2} aria-hidden />
+                  밀린 학생 {klass.overdueStudents}명
+                </li>
+              )}
+            </>
+          ) : (
+            // 서버가 줄 때만(선택 필드). 클라이언트에서 세지 않는다
+            summary && (
+              <>
+                <li>
+                  {section} 낸 학생 {summary.submitted} / {klass.studentCount}
+                </li>
+                <li>표시 대기 {summary.confirming}</li>
+              </>
+            )
           )}
         </ul>
       )}
 
       {/* 탭 이름(겨울 1)은 반 목록 응답의 계절이 와야 그린다 — 오기 전에 "1·2·3"만 보이지 않게 */}
       {klass && (
-        <div className={styles.groups}>
-          <ModeTabs
-            label="회차 묶음"
-            options={groups.map((g) => ({
-              id: g,
-              label: `${klass.book.season} ${g}`,
-              sub: `${(g - 1) * GROUP_SIZE + 1}~${g * GROUP_SIZE}회`,
-            }))}
-            selected={shownGroup ?? 0}
-            onSelect={setGroup}
-          />
+        <div className={styles.tabRow}>
+          <div className={styles.groups}>
+            <ModeTabs
+              label="회차 묶음"
+              options={groups.map((g) => ({
+                id: g,
+                label: `${klass.book.season} ${g}`,
+                sub: `${(g - 1) * GROUP_SIZE + 1}~${g * GROUP_SIZE}회`,
+              }))}
+              selected={shownGroup ?? 0}
+              onSelect={(g) => setParam('group', String(g))}
+            />
+          </div>
+          {view === 'wordTest' && (
+            <div className={styles.groups}>
+              <ModeTabs
+                label="단어시험 영역"
+                options={SECTIONS.map((s) => ({ id: s, label: s, sub: SECTION_LABEL[s] }))}
+                selected={section}
+                onSelect={(s) => setParam('section', s)}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {matrix.data ? (
-        <MatrixTable classId={classId} data={matrix.data} />
+      {view === 'wordTest' ? (
+        <>
+          {wordTest.data ? (
+            <WordTestMatrixTable
+              classId={classId}
+              classTitle={klass?.name ?? ''}
+              data={wordTest.data}
+              section={section}
+              backTo={`/teacher/classes/${classId}?${new URLSearchParams({
+                view: 'wordTest',
+                section,
+                ...(shownGroup === undefined ? {} : { group: String(shownGroup) }),
+              }).toString()}`}
+            />
+          ) : (
+            <StaffLoadState query={wordTest} />
+          )}
+          <WordTestLegend data={wordTest.data} />
+        </>
       ) : (
-        <StaffLoadState query={matrix} />
+        <>
+          {matrix.data ? (
+            <MatrixTable classId={classId} data={matrix.data} />
+          ) : (
+            <StaffLoadState query={matrix} />
+          )}
+          <Legend />
+        </>
       )}
-
-      <Legend />
     </div>
   )
 }
@@ -280,18 +414,6 @@ function MatrixTable({ classId, data }: { classId: number; data: Matrix }) {
       rowKey={(s) => s.id}
       empty="학생이 없습니다"
     />
-  )
-}
-
-// 머리글은 수업 순번(seq)이 아니라 교재 회차 번호(Day n) — 칸이 회차 기준이라, 휴강으로 수업이 밀려도
-// 머리글과 칸 내용이 어긋나지 않는다(11/7 동섭 승인). 날짜는 그 회차를 수업하는 날
-function SessionHeader({ session }: { session: MatrixSession }) {
-  return (
-    <span className={styles.sessionHead}>
-      <span>{lessonDayLabel(session.lesson.code)}</span>{' '}
-      <span className={styles.sessionDate}>{monthDay(session.scheduledDate)}</span>
-      {session.isCurrent && <span className={styles.srOnly}> 지금 회차</span>}
-    </span>
   )
 }
 
