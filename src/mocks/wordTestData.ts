@@ -19,6 +19,7 @@ import { buildWords } from './wordData'
 // 단어는 wordData의 지어낸 단어를 돌려 쓴다(교재 시험지를 공개 저장소에 넣지 않는다)
 
 type WordTestLessons = components['schemas']['WordTestLessons']
+type AnswerKeyResponse = components['schemas']['AnswerKeyResponse']
 
 type Helpers = {
   problem: (
@@ -56,12 +57,19 @@ export const WORD_TEST_MOCK = {
   totalBySection: { A: 29, C: 15, D: 19 },
 }
 
-type Stored = { submission: WordTestSubmission; polls: number; mode: 'self' | 'ai' }
+/** imageKey: 이 목에 올린 사진의 키(정답 조회 imageUrl로 다시 보여 준다), 예시 제출은 null(그린 답안지) */
+type Stored = {
+  submission: WordTestSubmission
+  polls: number
+  mode: 'self' | 'ai'
+  imageKey: string | null
+}
 
 let nextId = 318
 const submissions = new Map<number, Stored>()
 const byClientId = new Map<string, number>()
-const uploaded = new Set<string>()
+/** 올린 사진 — 키 → 바이트(브라우저 목이 정답 화면에서 그 사진을 다시 보여 준다. 메모리에만) */
+const uploaded = new Map<string, ArrayBuffer>()
 /** `${lessonCode}:${section}` → 최근 제출 id */
 const latest = new Map<string, number>()
 const dailyCount = new Map<string, number>()
@@ -95,9 +103,52 @@ function hasItems(lessonCode: string, section: WordTestSection): boolean {
   return !(WORD_TEST_MOCK.missingSections[lessonCode] ?? []).includes(section)
 }
 
+type AnswerKeyItem = components['schemas']['Item']
+
+/**
+ * 정답 조회 문항(BE #124 Item) — 영역마다 모양이 다르다(#220 W-4):
+ * A 문제 영어·정답 우리말(뜻이 "주의, 집중"처럼 둘이면 뒤는 다른 정답), B 문제 우리말·정답 영어·힌트 첫 글자,
+ * C 정답 영어(문제 글은 화면에 안 보임), D 정답 영어·힌트 "첫 글자 + 뜻"
+ */
+export function answerKeyItems(section: WordTestSection, total: number): AnswerKeyItem[] {
+  const words = buildWords().items
+  return Array.from({ length: total }, (_, i) => {
+    const word = words[i % words.length]
+    const no = i + 1
+    switch (section) {
+      case 'A': {
+        const [answer, ...accepted] = word.korean.split(', ')
+        return { no, prompt: word.english, answer, accepted, hint: null }
+      }
+      case 'B':
+        return {
+          no,
+          prompt: word.korean,
+          answer: word.english,
+          accepted: [],
+          hint: word.english[0],
+        }
+      case 'C':
+        return { no, prompt: '', answer: word.english, accepted: [], hint: null }
+      case 'D':
+        return {
+          no,
+          prompt: word.korean,
+          answer: word.english,
+          accepted: [],
+          hint: `${word.english[0]}… ${word.korean}`,
+        }
+    }
+  })
+}
+
 /** 스스로 채점 결과(BE #128): correct·wrong만, written은 "" */
-function selfItems(total: number, wrongNos: readonly number[]): WordTestItem[] {
-  return buildItems(total).map(({ no, prompt, answer }) => ({
+function selfItems(
+  section: WordTestSection,
+  total: number,
+  wrongNos: readonly number[],
+): WordTestItem[] {
+  return answerKeyItems(section, total).map(({ no, prompt, answer }) => ({
     no,
     prompt,
     answer,
@@ -128,9 +179,9 @@ export function seedSelfSubmission(
     total,
     submittedAt: new Date(Date.now() - 86_400_000).toISOString(),
     gradedAt: marked ? new Date(Date.now() - 86_390_000).toISOString() : null,
-    ...(marked ? { items: selfItems(total, wrongNos) } : {}),
+    ...(marked ? { items: selfItems(section, total, wrongNos) } : {}),
   }
-  submissions.set(id, { submission, polls: 0, mode: 'self' })
+  submissions.set(id, { submission, polls: 0, mode: 'self', imageKey: null })
   latest.set(`${lessonCode}:${section}`, id)
   return id
 }
@@ -217,7 +268,12 @@ export function seedWordTestSubmission(lessonCode: string, status: 'graded' | 'g
     gradedAt: status === 'graded' ? new Date(Date.now() - 86_390_000).toISOString() : null,
     ...(status === 'graded' ? { items } : {}),
   }
-  submissions.set(id, { submission, polls: status === 'grading' ? -1_000_000 : 0, mode: 'ai' })
+  submissions.set(id, {
+    submission,
+    polls: status === 'grading' ? -1_000_000 : 0,
+    mode: 'ai',
+    imageKey: null,
+  })
   latest.set(`${lessonCode}:${SECTION_B}`, id)
 }
 
@@ -283,8 +339,16 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
     http.put('*/mock-upload/*', async ({ request }) => {
       await delay()
       const key = new URL(request.url).pathname.replace(/^\/mock-upload\//, '')
-      uploaded.add(key)
+      uploaded.set(key, await request.arrayBuffer())
       return new HttpResponse(null, { status: 200 })
+    }),
+
+    // 올린 사진 보기(정답 조회 imageUrl 흉내, BE #132) — 올린 바이트 그대로
+    http.get('*/mock-upload/*', ({ request }) => {
+      const key = new URL(request.url).pathname.replace(/^\/mock-upload\//, '')
+      const bytes = uploaded.get(key)
+      if (bytes === undefined) return new HttpResponse(null, { status: 404 })
+      return new HttpResponse(bytes, { headers: { 'Content-Type': 'image/jpeg' } })
     }),
 
     // D-2 제출 — 같은 clientSubmissionId면 기존 제출을 200
@@ -328,7 +392,7 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
         submittedAt: new Date().toISOString(),
         gradedAt: null,
       }
-      submissions.set(id, { submission, polls: 0, mode })
+      submissions.set(id, { submission, polls: 0, mode, imageKey })
       byClientId.set(clientSubmissionId, id)
       latest.set(`${lessonCode}:${section}`, id)
       return HttpResponse.json({ id, status: submission.status }, { status: 202 })
@@ -403,6 +467,56 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
         }
       })
       return HttpResponse.json<WordTestHub>({ sections })
+    }),
+
+    // 정답 조회(BE #124, 사진 주소 BE #132) — 스스로 채점 제출만(AI 제출 409 NOT_SELF_GRADING)
+    http.get('*/api/v1/word-tests/submissions/:id/answer-key', async ({ request, params }) => {
+      await delay()
+      const denied = studentOnly(request)
+      if (denied) return denied
+      const stored = submissions.get(Number(params.id))
+      if (stored === undefined) return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없어요')
+      if (stored.mode !== 'self')
+        return problem(request, 409, 'NOT_SELF_GRADING', '스스로 채점 제출이 아니에요')
+      const { id, section, total } = stored.submission
+      const imageUrl =
+        stored.imageKey === null
+          ? new URL(TEACHER_WORD_TEST_MOCK.image, request.url).href
+          : new URL(`/mock-upload/${stored.imageKey}`, request.url).href
+      return HttpResponse.json<AnswerKeyResponse>({
+        submissionId: id,
+        section,
+        items: answerKeyItems(section, total),
+        imageUrl,
+      })
+    }),
+
+    // 틀린 번호 저장(BE #124) — 보낸 목록이 표시 전체, 점수 = total − 틀린 수
+    http.put('*/api/v1/word-tests/submissions/:id/self-marks', async ({ request, params }) => {
+      await delay()
+      const denied = studentOnly(request)
+      if (denied) return denied
+      const stored = submissions.get(Number(params.id))
+      if (stored === undefined) return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없어요')
+      if (stored.mode !== 'self')
+        return problem(request, 409, 'NOT_SELF_GRADING', '스스로 채점 제출이 아니에요')
+      const { wrongNos } = await readJson(request)
+      const { total, section } = stored.submission
+      const valid =
+        Array.isArray(wrongNos) &&
+        wrongNos.every((no) => Number.isInteger(no) && no >= 1 && no <= total) &&
+        new Set(wrongNos).size === wrongNos.length
+      if (!valid) return problem(request, 400, 'VALIDATION', '요청 형식이 맞지 않아요')
+      const nos = wrongNos as number[]
+      const score = total - nos.length
+      stored.submission = {
+        ...stored.submission,
+        status: 'graded',
+        score,
+        gradedAt: new Date().toISOString(),
+        items: selfItems(section, total, nos),
+      }
+      return HttpResponse.json({ score, total })
     }),
   ]
 }

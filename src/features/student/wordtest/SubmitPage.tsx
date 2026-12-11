@@ -4,22 +4,20 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, isPermanentError } from '../../../api/errors'
 import { lessonLevelCode } from '../../../shared/lessonLabel'
-import {
-  loadStateOf,
-  RETRY_STATUS,
-  useServerErrorLog,
-  WAIT_ICON,
-  type LoadQuery,
-} from '../../../shared/loadState'
+import { loadStateOf, useServerErrorLog } from '../../../shared/loadState'
 import { Button, ButtonLink } from '../../../shared/ui/Button'
 import { Card } from '../../../shared/ui/Card'
 import { NumberCircle } from '../../../shared/ui/NumberCircle'
 import { StatusPanel } from '../../../shared/ui/StatusPanel'
 import { StudentLayout } from '../../../shared/ui/StudentLayout'
 import { hubQuery, SECTION_LABEL, wordTestHubPath } from '../../../shared/wordTestHub'
+import { LoadView } from './LoadView'
+import { MarkView } from './MarkView'
 import { resizeImage } from './resizeImage'
 import { ResultView } from './ResultView'
+import { SelfResultView } from './SelfResultView'
 import {
+  answerKeyQuery,
   isSettled,
   latestQuery,
   newSubmissionId,
@@ -33,10 +31,12 @@ import {
 import styles from './WordTest.module.css'
 import { COPY, POLL_MS, SLOW_MS } from './wordTestCopy'
 
-// 단어시험 영역 사진 제출(#171 → #219 W-3)과 AI 채점 결과(#173) — 허브에서 고른 영역(주소 `…/word-test/b`)의
-// 책 쪽을 찍어 올린다. 스스로 채점(BE #124) 제출은 202 confirming으로 와서 다시 조회하지 않고 허브로 돌아간다
-// (#220에서 정답 표시 화면으로 바꾼다). AI 채점 제출은 지금처럼 채점을 기다려 결과(ResultView)를 보인다.
-// 화면은 서버 status 하나로 가른다(StatusView). 다시 들어오면 그 영역의 최근 제출(latest)로 이어 간다
+// 단어시험 영역 화면(#171 → #219 W-3 → #220 W-4·W-5) — 허브에서 고른 영역(주소 `…/word-test/b`) 하나를
+// 찍어 올리고, 그 뒤는 서버 status로 가른다(주소는 그대로):
+//   confirming(스스로 채점 표시 대기) → 정답 보기·틀린 번호 표시(MarkView, W-4)
+//   graded + 스스로 채점 → 결과(SelfResultView, W-5) / graded + AI 채점 → AI 결과(ResultView, #173)
+//   pending·grading(AI 채점) → 2초마다 조회, failed → 다시 찍기
+// 다시 들어오면 그 영역의 최근 제출(latest)로 이어 간다
 
 export function SubmitPage() {
   const params = useParams()
@@ -47,11 +47,20 @@ export function SubmitPage() {
   return (
     <StudentLayout levelCode={lessonLevelCode(code)}>
       <div className={styles.screen}>
-        <Head code={code} title={COPY.submitTitle(SECTION_LABEL[section])} />
         <SubmitBody key={`${code}:${section}`} code={code} section={section} />
       </div>
     </StudentLayout>
   )
+}
+
+/** 머리 줄 제목 — 지금 보이는 단계(찍기 / 정답 표시 / 결과) */
+type Stage = 'capture' | 'mark' | 'result'
+
+function stageTitle(stage: Stage, section: WordTestSection) {
+  const label = SECTION_LABEL[section]
+  if (stage === 'mark') return COPY.markTitle(label)
+  if (stage === 'result') return COPY.resultTitle(label)
+  return COPY.submitTitle(label)
 }
 
 // 머리 줄: 뒤로 + 제목 + 회차 코드(S-06 머리와 같은 모양, 탭 바 없음)
@@ -80,12 +89,13 @@ type Sent = { id: number; status: WordTestStatus }
 
 function SubmitBody({ code, section }: { code: string; section: WordTestSection }) {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const latest = useQuery(latestQuery(code, section))
   // 이 화면에서 방금 낸 제출. 있으면 latest보다 먼저
   const [sent, setSent] = useState<Sent | null>(null)
-  // 실패 화면 "다시 찍기"나 결과 화면 "다시 풀고 올리기"를 누름 → 찍기 화면
+  // 실패 화면 "다시 찍기"·결과 화면 "다시 풀고 올리기"·"사진 다시 찍기" → 찍기 화면
   const [retaking, setRetaking] = useState(false)
+  // 결과(W-5) "표시 고치기" → 정답 표시(W-4)
+  const [fixing, setFixing] = useState(false)
 
   const seed = sent === null ? latest.data : undefined
   const id = sent?.id ?? seed?.id ?? null
@@ -113,50 +123,141 @@ function SubmitBody({ code, section }: { code: string; section: WordTestSection 
   const pollState = loadStateOf(poll)
   useServerErrorLog(pollState, poll.error)
 
-  if (retaking || (sent === null && latest.data === null)) {
-    return (
-      <CaptureView
-        code={code}
-        section={section}
-        onSent={(result) => {
-          // 조회 응답이 오기 전에 떠나도 옛 결과를 새것으로 믿지 않게 — 다음에 쓸 때 다시 받는다
-          void queryClient.invalidateQueries({
-            queryKey: latestQuery(code, section).queryKey,
-            refetchType: 'none',
-          })
-          // 허브의 영역 상태가 바뀌었다 — 허브로 돌아가면 다시 받는다
-          void queryClient.invalidateQueries({
-            queryKey: hubQuery(code).queryKey,
-            refetchType: 'none',
-          })
-          // 스스로 채점 제출: 다시 조회하지 않는다(BE #124). #220 전까지는 허브로(거기서 "정답 보고 표시하기")
-          if (result.status === 'confirming') {
-            void navigate(wordTestHubPath(code), { replace: true })
-            return
-          }
-          setSent(result)
-          setRetaking(false)
-        }}
-      />
-    )
-  }
-  if (sent === null && latest.data === undefined) return <LatestLoadState query={latest} />
-  // 제출 조회가 다시 해도 같은 오류(지워진 제출 404 등)면 "채점 중"에 갇히지 않게 서버 문구 + 홈으로
-  if (poll.data === undefined && poll.isError && isPermanentError(poll.error)) {
-    return <LatestLoadState query={poll} />
+  /** 허브의 영역 상태가 바뀌었다 — 허브로 돌아가면 다시 받는다 */
+  function staleHub() {
+    void queryClient.invalidateQueries({ queryKey: hubQuery(code).queryKey, refetchType: 'none' })
   }
 
-  const submission = poll.data ?? (sent === null ? latest.data : undefined)
+  function startRetake() {
+    setSent(null)
+    setFixing(false)
+    setRetaking(true)
+  }
+
+  const head = (stage: Stage) => <Head code={code} title={stageTitle(stage, section)} />
+
+  if (retaking || (sent === null && latest.data === null)) {
+    return (
+      <>
+        {head('capture')}
+        <CaptureView
+          code={code}
+          section={section}
+          onSent={(result) => {
+            // 조회 응답이 오기 전에 떠나도 옛 결과를 새것으로 믿지 않게 — 다음에 쓸 때 다시 받는다
+            void queryClient.invalidateQueries({
+              queryKey: latestQuery(code, section).queryKey,
+              refetchType: 'none',
+            })
+            staleHub()
+            setSent(result)
+            setFixing(false)
+            setRetaking(false)
+          }}
+        />
+      </>
+    )
+  }
+  if (sent === null && latest.data === undefined) {
+    return (
+      <>
+        {head('capture')}
+        <LoadView query={latest} />
+      </>
+    )
+  }
+  // 제출 조회가 다시 해도 같은 오류(지워진 제출 404 등)면 "채점 중"에 갇히지 않게 서버 문구 + 홈으로
+  if (poll.data === undefined && poll.isError && isPermanentError(poll.error)) {
+    return (
+      <>
+        {head('capture')}
+        <LoadView query={poll} />
+      </>
+    )
+  }
+
+  const submission = poll.data ?? (sent === null ? latest.data : undefined) ?? undefined
   const status = submission?.status ?? sent?.status ?? 'pending'
+
+  // 정답 표시(W-4): 스스로 채점 제출이 표시 대기이거나, 결과에서 "표시 고치기"
+  if (id !== null && (status === 'confirming' || (fixing && status === 'graded'))) {
+    const initialWrong = fixing
+      ? (submission?.items ?? []).filter((item) => item.result === 'wrong').map((item) => item.no)
+      : []
+    return (
+      <>
+        {head('mark')}
+        <MarkView
+          key={`${id}:${fixing}`}
+          section={section}
+          submissionId={id}
+          initialWrong={initialWrong}
+          onSaved={(saved) => {
+            // 저장 뒤 서버가 돌려준 제출(graded, 표시 items)로 바꾼다 — 결과(W-5)는 이 값으로
+            queryClient.setQueryData(submissionQuery(saved.id).queryKey, saved)
+            queryClient.setQueryData(latestQuery(code, section).queryKey, saved)
+            staleHub()
+            setFixing(false)
+          }}
+        />
+      </>
+    )
+  }
+
+  if (status === 'graded' && submission !== undefined && submission.score !== null) {
+    return (
+      <>
+        {head('result')}
+        <GradedView
+          submission={{ ...submission, score: submission.score }}
+          code={code}
+          onFix={() => setFixing(true)}
+          onRetake={startRetake}
+        />
+      </>
+    )
+  }
+
   return (
-    <StatusView
-      status={status}
-      submission={submission ?? undefined}
+    <>
+      {head('capture')}
+      <StatusView status={status} onRetake={startRetake} />
+    </>
+  )
+}
+
+/**
+ * 채점 끝난 제출 — 스스로 채점이면 W-5, AI 채점이면 #173 결과. 학생 제출 응답에는 채점 방식이 없어
+ * 허브의 그 영역 gradingMode로 가른다. 허브가 아직 없거나 못 받으면 정답 조회를 해 보고,
+ * 409 NOT_SELF_GRADING(스스로 채점 제출이 아님)이면 AI 결과로
+ */
+function GradedView({
+  submission,
+  code,
+  onFix,
+  onRetake,
+}: {
+  submission: WordTestSubmission & { score: number }
+  code: string
+  onFix: () => void
+  onRetake: () => void
+}) {
+  const hub = useQuery(hubQuery(code))
+  const mode = hub.data?.sections.find((s) => s.section === submission.section)?.gradingMode
+  const answerKey = useQuery({ ...answerKeyQuery(submission.id), enabled: mode !== 'ai' })
+  const notSelf = answerKey.error instanceof ApiError && answerKey.error.code === 'NOT_SELF_GRADING'
+
+  if (mode === 'ai' || notSelf) {
+    return <ResultView submission={submission} code={code} onRetry={onRetake} />
+  }
+  if (answerKey.data === undefined) return <LoadView query={answerKey} />
+  return (
+    <SelfResultView
+      submission={submission}
+      items={answerKey.data.items}
       code={code}
-      onRetake={() => {
-        setSent(null)
-        setRetaking(true)
-      }}
+      onFix={onFix}
+      onRetake={onRetake}
     />
   )
 }
@@ -171,20 +272,10 @@ const KNOWN_STATUS = [
 ] as const satisfies readonly WordTestStatus[]
 
 /**
- * 서버 status 하나로 화면을 가른다. 2단계 confirming·rejected와 모르는 값은 조회를 멈추고(isSettled)
- * 나갈 길이 있는 대기 화면으로 받는다 — 2단계에서 전용 화면을 이 자리에
+ * 결과·정답 표시가 아닌 status — 채점 중, 실패, 그리고 조회를 멈춘 대기.
+ * rejected(2단계)와 모르는 값, 점수 없는 graded(계약 밖)는 나갈 길이 있는 대기 화면으로 받는다
  */
-function StatusView({
-  status,
-  submission,
-  code,
-  onRetake,
-}: {
-  status: WordTestStatus
-  submission: WordTestSubmission | undefined
-  code: string
-  onRetake: () => void
-}) {
+function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: () => void }) {
   // 계약에 없는 status는 화면은 대기로 받고 원인을 알 수 있게 기록만(status 글자는 개인정보가 아니다)
   useEffect(() => {
     if (!(KNOWN_STATUS as readonly string[]).includes(status))
@@ -195,20 +286,8 @@ function StatusView({
     case 'pending':
     case 'grading':
       return <WaitingView />
-    case 'graded':
-      // 점수 없는 graded는 계약 밖 — 조회가 멈췄으니 갇히지 않게 대기 화면
-      return submission !== undefined && submission.score !== null ? (
-        <ResultView
-          submission={{ ...submission, score: submission.score }}
-          code={code}
-          onRetry={onRetake}
-        />
-      ) : (
-        <HeldView />
-      )
     case 'failed':
       return <FailedView onRetake={onRetake} />
-    case 'confirming': // 2단계: 글자 확인 화면
     case 'rejected': // 2단계: 다시 찍기 안내 화면
     default:
       return <HeldView />
@@ -216,7 +295,7 @@ function StatusView({
 }
 
 /**
- * 조회를 멈춘 대기 — 1단계에는 오지 않는 상태의 안전장치. 다시 들어오면 최근 제출을 받아 이어 간다
+ * 조회를 멈춘 대기 — 지금은 오지 않는 상태의 안전장치. 다시 들어오면 최근 제출을 받아 이어 간다
  * (최근 제출 캐시는 30초 staleTime — 그 안이면 캐시 그대로)
  */
 function HeldView() {
@@ -433,46 +512,6 @@ function FailedView({ onRetake }: { onRetake: () => void }) {
         <Button variant="secondary" block onClick={onRetake}>
           {COPY.retake}
         </Button>
-      </div>
-    </>
-  )
-}
-
-/** 최근 제출을 못 받았을 때 — S-05·S-06과 같은 상태 안내(shared/loadState) */
-function LatestLoadState({ query }: { query: LoadQuery }) {
-  const state = loadStateOf(query)
-  useServerErrorLog(state, query.error)
-  if (state === 'loading' || state === 'none') return null
-  if (state === 'offline' || state === 'server') {
-    return (
-      <>
-        <div className={styles.center}>
-          <StatusPanel tone="bad" role="alert" {...RETRY_STATUS[state]} />
-        </div>
-        <div className={styles.actions}>
-          <Button block onClick={() => void query.refetch()}>
-            다시 시도
-          </Button>
-        </div>
-      </>
-    )
-  }
-  const problem = query.error instanceof ApiError ? query.error : undefined
-  return (
-    <>
-      <div className={styles.center}>
-        <StatusPanel
-          icon={WAIT_ICON[state]}
-          tone="muted"
-          role="status"
-          title={problem?.title ?? ''}
-          detail={problem?.detail}
-        />
-      </div>
-      <div className={styles.actions}>
-        <ButtonLink to="/" variant="secondary" block>
-          {COPY.home}
-        </ButtonLink>
       </div>
     </>
   )
