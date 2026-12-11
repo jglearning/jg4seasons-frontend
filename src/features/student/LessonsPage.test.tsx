@@ -359,7 +359,7 @@ describe('S-04 회차 목록', () => {
 
     expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '홈' })).toBeInTheDocument()
-    expect(asked.some((path) => path.includes('/lessons'))).toBe(false)
+    expect(asked.some((path) => path.includes('/student/classes/'))).toBe(false)
   })
 
   it('이미 받은 뒤 회차 목록 재조회가 실패해도 보던 목록을 그대로 둔다', async () => {

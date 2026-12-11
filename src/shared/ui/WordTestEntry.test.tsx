@@ -11,9 +11,6 @@ import { hold } from '../../test/hold'
 import { renderRoutes } from '../../test/render'
 import { hubQuery, type WordTestHub } from '../wordTestHub'
 
-// 진입점은 비용 문제로 꺼 두었다(WORD_TEST_ENABLED, #191) — 진입점 자체를 보는 테스트라 켠 채로 돈다
-vi.mock('../features', () => ({ WORD_TEST_ENABLED: true }))
-
 // 단어시험 진입 줄(#173 → #219) — 홈 "오늘 단어" 아래와 S-05. 허브 조회(…/hub)가 성공하고 문항 있는 영역이
 // 있을 때만, 그 밖은 숨기고 화면은 그대로. 누르면 회차 허브
 const HUB = '*/api/v1/word-tests/lessons/:code/hub'
@@ -132,7 +129,9 @@ describe('홈 단어시험 진입 줄', () => {
     const { client } = renderHome()
     await screen.findByText('다음 수업')
     expect(entry()).not.toBeInTheDocument()
-    expect(client.getQueryCache().findAll({ queryKey: ['student', 'wordTest'] })).toHaveLength(0)
+    expect(
+      client.getQueryCache().findAll({ queryKey: ['student', 'wordTest', 'hub'] }),
+    ).toHaveLength(0)
     expect(hubCalls).toHaveLength(0)
   })
 
