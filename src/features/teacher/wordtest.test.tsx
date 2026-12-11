@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +30,7 @@ const LESSON = 'L2-B1-05'
 const LESSON_PATH = `/teacher/classes/${CLASS}/lessons/${LESSON}`
 const LIST = '*/api/v1/teacher/classes/:classId/word-tests'
 let listCalls: string[]
+let detailCalls: number
 
 beforeEach(() => {
   resetAuthMock()
@@ -38,9 +39,11 @@ beforeEach(() => {
   resetWordTestMock()
   setMockSession('teacher')
   listCalls = []
+  detailCalls = 0
   server.events.on('request:start', ({ request }) => {
     const url = new URL(request.url)
     if (url.pathname.endsWith('/word-tests')) listCalls.push(url.pathname + url.search)
+    if (/\/teacher\/word-tests\/\d+$/.test(url.pathname)) detailCalls += 1
   })
 })
 
@@ -354,6 +357,73 @@ describe('단어시험 제출 상세(AI 채점)', () => {
     expect(await screen.findByText(text)).toBeInTheDocument()
     expect(screen.getByText(status)).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: '문항별 정답과 읽은 글자' })).not.toBeInTheDocument()
+  })
+
+  it('사진을 못 불러오면 상세를 한 번 다시 받아 새 주소로, 새 주소도 안 되면 보관 기간 안내(#225)', async () => {
+    const [graded] = students()
+    renderAt(detailPath(0, 'B'))
+    const name = `${graded.name} 답안지 사진, 새 탭에서 크게 보기`
+    const photo = await screen.findByRole('img', { name })
+    expect(detailCalls).toBe(1)
+
+    TEACHER_WORD_TEST_MOCK.image = '/mock-image/answer-sheet.svg?v=2'
+    fireEvent.error(photo)
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name })).toHaveAttribute(
+        'src',
+        '/mock-image/answer-sheet.svg?v=2',
+      ),
+    )
+    // 새 탭 링크도 새 주소
+    expect(screen.getByRole('img', { name }).closest('a')).toHaveAttribute(
+      'href',
+      '/mock-image/answer-sheet.svg?v=2',
+    )
+    expect(detailCalls).toBe(2)
+
+    fireEvent.error(screen.getByRole('img', { name }))
+    expect(
+      await screen.findByText('답안지 사진을 불러올 수 없습니다. 보관 기간이 지났을 수 있습니다.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(detailCalls).toBe(2)
+    expect(screen.getByRole('table', { name: '문항별 정답과 읽은 글자' })).toBeInTheDocument()
+  })
+
+  it('다시 받아도 같은 주소면 한 번만 받고 안내', async () => {
+    renderAt(detailPath(0, 'B'))
+    fireEvent.error(await screen.findByRole('img', { name: /답안지 사진/ }))
+    expect(
+      await screen.findByText('답안지 사진을 불러올 수 없습니다. 보관 기간이 지났을 수 있습니다.'),
+    ).toBeInTheDocument()
+    expect(detailCalls).toBe(2)
+  })
+
+  it('화면에 머무는 동안 4분마다 상세를 다시 받는다(사진 주소 5분) — 사진이 없으면 받지 않는다', async () => {
+    vi.useFakeTimers()
+    renderAt(detailPath(0, 'B'))
+    let waited = 0
+    while (screen.queryByRole('img', { name: /답안지 사진/ }) === null && waited < 5000) {
+      await vi.advanceTimersByTimeAsync(50)
+      waited += 50
+    }
+    expect(detailCalls).toBe(1)
+    await vi.advanceTimersByTimeAsync(4 * 60_000 - waited - 500)
+    expect(detailCalls).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(detailCalls).toBe(2)
+  })
+
+  it('사진이 없는 제출은 4분이 지나도 다시 받지 않는다', async () => {
+    vi.useFakeTimers()
+    renderAt(detailPath(1, 'B'))
+    let waited = 0
+    while (screen.queryByText('답안지 사진이 지워졌습니다.') === null && waited < 5000) {
+      await vi.advanceTimersByTimeAsync(50)
+      waited += 50
+    }
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(detailCalls).toBe(1)
   })
 
   it('없는 제출(404)은 서버 문구', async () => {

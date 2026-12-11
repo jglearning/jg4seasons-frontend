@@ -1,7 +1,7 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../../app/routes'
 import { resetAuthMock, setMockSession } from '../../../mocks/handlers'
 import { server } from '../../../mocks/node'
@@ -10,6 +10,7 @@ import {
   mockItemTotal,
   resetWordTestMock,
   seedSelfSubmission,
+  TEACHER_WORD_TEST_MOCK,
 } from '../../../mocks/wordTestData'
 import { hold } from '../../../test/hold'
 import { renderRoutes } from '../../../test/render'
@@ -24,6 +25,8 @@ const TOTAL_B = mockItemTotal(CODE, 'B')
 const KEY_B = answerKeyItems('B', TOTAL_B)
 
 let marksBodies: Array<{ wrongNos: number[] }>
+let answerKeyCalls: number
+const keyCalls = () => answerKeyCalls
 
 beforeEach(() => {
   localStorage.clear()
@@ -32,7 +35,9 @@ beforeEach(() => {
   resetWordTestMock()
   setMockSession('student')
   marksBodies = []
+  answerKeyCalls = 0
   server.events.on('request:start', async ({ request }) => {
+    if (request.url.includes('/answer-key')) answerKeyCalls += 1
     if (request.method === 'PUT' && request.url.includes('/self-marks'))
       marksBodies.push(JSON.parse(await request.clone().text()))
   })
@@ -215,19 +220,47 @@ describe('정답 보기·틀린 번호 표시(W-4)', () => {
     expect(router.state.location.pathname).toBe(PATH_B)
   })
 
-  it('A 영역: "뜻이 같으면 맞음이에요", 다른 정답 줄, 회색 뜻 없음', async () => {
+  it('A 영역: "뜻이 같으면 맞음이에요", 회색 뜻 없음, 정답 조각뿐인 다른 정답은 되풀이하지 않는다', async () => {
     seedSelfSubmission(CODE, 'A')
     await openFromHub('뜻 쓰기')
     await screen.findByRole('heading', { level: 1, name: COPY.markTitle('뜻 쓰기') })
     await rowsReady()
     expect(screen.getByText(COPY.markSameMeaning)).toBeInTheDocument()
     const key = answerKeyItems('A', mockItemTotal(CODE, 'A'))
-    const withAccepted = key.find((item) => item.accepted.length > 0)!
-    expect(
-      within(markRow(withAccepted.no)).getByText(COPY.markAccepted(withAccepted.accepted)),
-    ).toBeInTheDocument()
+    // 실제 문항처럼 accepted가 정답("주의, 집중")의 조각인 줄 — 정답 글만, "다른 정답" 줄 없음(#225)
+    const split = key.find((item) => item.accepted.length > 0)!
+    expect(split.answer).toContain(', ')
+    expect(markRow(split.no).textContent).toBe(`${split.no}${split.answer}${COPY.markRight}`)
+    expect(screen.queryByText(/^다른 정답/)).not.toBeInTheDocument()
     // A는 문제(영어 단어)를 보이지 않는다
     expect(within(markRow(1)).queryByText(key[0].prompt)).not.toBeInTheDocument()
+  })
+
+  it('A 영역: 정답에 없는 다른 정답만 "다른 정답" 줄로', async () => {
+    const id = seedSelfSubmission(CODE, 'A')
+    server.use(
+      http.get('*/api/v1/word-tests/submissions/:id/answer-key', () =>
+        HttpResponse.json({
+          submissionId: id,
+          section: 'A',
+          imageUrl: null,
+          items: [
+            {
+              no: 1,
+              prompt: 'attention',
+              answer: '주의, 집중',
+              accepted: ['주의', ' 집중 ', '관심'],
+              hint: null,
+            },
+            { no: 2, prompt: 'pure', answer: '순수한', accepted: [], hint: null },
+          ],
+        }),
+      ),
+    )
+    await openFromHub('뜻 쓰기')
+    await rowsReady()
+    expect(within(markRow(1)).getByText(COPY.markAccepted(['관심']))).toBeInTheDocument()
+    expect(screen.getAllByText(/^다른 정답/)).toHaveLength(1)
   })
 
   it('D 영역은 회색 힌트, C 영역은 정답만', async () => {
@@ -260,6 +293,65 @@ describe('정답 보기·틀린 번호 표시(W-4)', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(markRow(1)).toBeInTheDocument()
+  })
+
+  it('내 사진을 못 불러오면 정답 조회를 한 번 다시 받아 새 주소로, 새 주소도 안 되면 보관 기간 안내', async () => {
+    seedSelfSubmission(CODE, 'B')
+    const { user } = await openFromHub()
+    await rowsReady()
+    const photoButton = await screen.findByRole('button', { name: `${COPY.myPhoto} ${COPY.zoom}` })
+    await user.click(markRow(3))
+    expect(keyCalls()).toBe(1)
+
+    // 서명 주소 만료 — 다시 받은 응답은 새 주소
+    TEACHER_WORD_TEST_MOCK.image = '/mock-image/answer-sheet.svg?v=2'
+    fireEvent.error(photoButton.querySelector('img')!)
+    await waitFor(() =>
+      expect(photoButton.querySelector('img')!.getAttribute('src')).toContain('?v=2'),
+    )
+    expect(keyCalls()).toBe(2)
+    expect(screen.queryByText(COPY.photoExpired)).not.toBeInTheDocument()
+    expect(markRow(3)).toHaveAttribute('aria-pressed', 'true')
+
+    // 새 주소도 실패(지운 사진) — 더 받지 않고 안내, 표시는 그대로
+    fireEvent.error(photoButton.querySelector('img')!)
+    expect(await screen.findByText(COPY.photoExpired)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: `${COPY.myPhoto} ${COPY.zoom}` }),
+    ).not.toBeInTheDocument()
+    expect(keyCalls()).toBe(2)
+    expect(markRow(3)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('다시 받아도 같은 주소면(지운 사진) 한 번만 받고 안내', async () => {
+    seedSelfSubmission(CODE, 'B')
+    await openFromHub()
+    await rowsReady()
+    const photoButton = await screen.findByRole('button', { name: `${COPY.myPhoto} ${COPY.zoom}` })
+    fireEvent.error(photoButton.querySelector('img')!)
+    expect(await screen.findByText(COPY.photoExpired)).toBeInTheDocument()
+    expect(keyCalls()).toBe(2)
+  })
+
+  it('화면에 머무는 동안 4분마다 정답 조회를 다시 받아 사진 주소를 새로 — 표시는 그대로', async () => {
+    vi.useFakeTimers()
+    seedSelfSubmission(CODE, 'B')
+    renderRoutes(routes, { initialEntries: [PATH_B] })
+    // 세션·최근 제출·정답 조회가 차례로 온다(목 delay) — 번호 줄이 그려질 때까지 조금씩
+    let waited = 0
+    while (screen.queryByRole('button', { name: /^1번 / }) === null && waited < 5000) {
+      await vi.advanceTimersByTimeAsync(50)
+      waited += 50
+    }
+    fireEvent.click(markRow(3))
+    expect(keyCalls()).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(4 * 60_000 - waited - 500)
+    expect(keyCalls()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(keyCalls()).toBe(2)
+    expect(markRow(3)).toHaveAttribute('aria-pressed', 'true')
+    expect(saveButton()).toHaveTextContent(COPY.save(1))
   })
 
   it('표시는 기기에 남기지 않는다(localStorage·sessionStorage 그대로)', async () => {

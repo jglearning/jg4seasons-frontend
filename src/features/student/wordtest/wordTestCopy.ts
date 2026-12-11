@@ -54,6 +54,7 @@ export const COPY = {
   markGuide: '틀린 번호만 눌러요. 빈칸으로 둔 번호도 틀림이에요',
   markSameMeaning: '뜻이 같으면 맞음이에요',
   markAccepted: (list: readonly string[]) => `다른 정답 ${list.join(' · ')}`,
+  photoExpired: '사진 보관 기간이 지났어요',
   markRight: '맞음',
   markWrong: '틀림',
   myPhoto: '내가 올린 사진',

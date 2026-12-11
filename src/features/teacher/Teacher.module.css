@@ -488,6 +488,10 @@
   align-items: center;
   justify-content: center;
   min-height: 200px;
+  /* 안내 글이 상자 끝에 붙지 않게(불러오기 실패 안내는 두 문장, #225) */
+  padding: var(--space-4) var(--space-6);
+  text-align: center;
+  word-break: keep-all;
   border: var(--border-card) dashed var(--line-strong);
   border-radius: var(--radius-card-teacher);
   background: var(--surface);

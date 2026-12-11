@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { levelProps } from '../../shared/level'
 import { SECTION_LABEL } from '../../shared/wordTestHub'
@@ -18,12 +19,18 @@ import { resultLook, SELF_GRADED, statusLook } from './wordTestFormat'
 // 단어시험 제출 상세(#175, 1단계 시연용) — 왼쪽 답안지 사진(눌러서 새 탭으로 크게), 오른쪽 문항별 정답·읽은 글자·결과.
 // 조회만(정정·검토 없음). 점수·결과는 서버 값 그대로. 문항 순서는 서버 순서(번호순) — 사진과 번호로 맞춰 본다.
 // 1280은 두 칸, 좁으면(768) 사진이 위·문항이 아래
+const PHOTO_URL_REFRESH_MS = 4 * 60_000
+
 export function WordTestDetailPage() {
   const params = useParams()
   const classId = Number(params.id)
   const submissionId = Number(params.submissionId)
   const classes = useQuery(teacherClassesQuery)
-  const detail = useQuery(wordTestDetailQuery(submissionId))
+  const detail = useQuery({
+    ...wordTestDetailQuery(submissionId),
+    // 사진 보기 주소는 5분 서명 — 화면에 머무는 동안 만료 전에 새 주소(새 탭 링크도 늘 유효, #225)
+    refetchInterval: (query) => (query.state.data?.imageUrl ? PHOTO_URL_REFRESH_MS : false),
+  })
   const klass = classes.data?.items.find((c) => c.id === classId)
   const data = detail.data
 
@@ -39,12 +46,25 @@ export function WordTestDetailPage() {
       >
         ← {data ? `${data.lessonCode} 회차 상세` : klass ? `${klass.name} 청취 현황` : '청취 현황'}
       </Link>
-      {data ? <DetailBody data={data} /> : <StaffLoadState query={detail} />}
+      {data ? (
+        <DetailBody
+          data={data}
+          reloadImage={async () => (await detail.refetch()).data?.imageUrl ?? null}
+        />
+      ) : (
+        <StaffLoadState query={detail} />
+      )}
     </div>
   )
 }
 
-function DetailBody({ data }: { data: TeacherWordTestDetail }) {
+function DetailBody({
+  data,
+  reloadImage,
+}: {
+  data: TeacherWordTestDetail
+  reloadImage: () => Promise<string | null>
+}) {
   const self = data.gradingMode === 'self'
   const graded = data.status === 'graded' && data.score !== null
   // 스스로 채점 결과는 "완료" 대신 "스스로 채점"(#221). 표시 전·AI 채점은 상태 그대로
@@ -78,7 +98,7 @@ function DetailBody({ data }: { data: TeacherWordTestDetail }) {
       </div>
 
       <div className={styles.wordTestDetail}>
-        <Photo data={data} />
+        <Photo data={data} reload={reloadImage} />
         <div className={styles.wordTestItems}>
           <Items data={data} />
         </div>
@@ -87,19 +107,52 @@ function DetailBody({ data }: { data: TeacherWordTestDetail }) {
   )
 }
 
-function Photo({ data }: { data: TeacherWordTestDetail }) {
-  if (data.imageUrl === null) {
+/**
+ * 답안지 사진. 못 불러오면 상세를 한 번 다시 받아 새 주소로 바꾸고(만료),
+ * 그래도 안 되면 보관 기간 안내(지운 사진도 주소는 온다 — BE #132, #225)
+ */
+function Photo({
+  data,
+  reload,
+}: {
+  data: TeacherWordTestDetail
+  reload: () => Promise<string | null>
+}) {
+  const [retried, setRetried] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function handleError(src: string) {
+    if (retried) {
+      setFailed(true)
+      return
+    }
+    setRetried(true)
+    const next = await reload()
+    // 새 주소가 없거나 같은 주소면 img가 다시 불러오지 않으니 여기서 끝낸다
+    if (next === null || next === src) setFailed(true)
+  }
+
+  if (data.imageUrl === null || failed) {
     return (
       <div className={styles.wordTestPhotoEmpty}>
-        <p className={styles.muted}>답안지 사진이 지워졌습니다.</p>
+        <p className={styles.muted}>
+          {failed
+            ? '답안지 사진을 불러올 수 없습니다. 보관 기간이 지났을 수 있습니다.'
+            : '답안지 사진이 지워졌습니다.'}
+        </p>
       </div>
     )
   }
+  const src = data.imageUrl
   return (
     <figure className={styles.wordTestPhoto}>
       {/* 서명 주소라 새 탭에서 브라우저 그대로 크게 본다(확대 창 없이) */}
-      <a href={data.imageUrl} target="_blank" rel="noopener noreferrer">
-        <img src={data.imageUrl} alt={`${data.student.name} 답안지 사진, 새 탭에서 크게 보기`} />
+      <a href={src} target="_blank" rel="noopener noreferrer">
+        <img
+          src={src}
+          alt={`${data.student.name} 답안지 사진, 새 탭에서 크게 보기`}
+          onError={() => void handleError(src)}
+        />
       </a>
       <figcaption className={styles.muted}>사진을 누르면 새 탭에서 크게 볼 수 있습니다.</figcaption>
     </figure>
