@@ -84,7 +84,7 @@ export interface paths {
         put?: never;
         /**
          * 학생 등록
-         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 이 응답에서만 준다(카드 인쇄용, 다시 볼 수 없음). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. X-CSRF 필요
+         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 이 응답에서만 준다(카드 인쇄용, 다시 볼 수 없음). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다. 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음). X-CSRF 필요
          */
         post: operations["createClassStudents"];
         delete?: never;
@@ -940,7 +940,7 @@ export interface paths {
         put?: never;
         /**
          * 개인 코드 재발급
-         * @description 교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404. 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요
+         * @description 교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404. 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409 PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)
          */
         post: operations["regeneratePersonalCode"];
         delete?: never;
@@ -969,6 +969,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/word-tests/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 단어시험 회차 목록
+         * @description 학생 반(허용 반 설정이 있으면 그 반만) 진도표에서 열린 회차 중 문항이 하나라도 있는 회차. 오늘은 학원 날짜. 사용 기간이 아닌 권의 반은 빠진다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
+         */
+        get: operations["listWordTestLessons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/word-tests/lessons/{lessonCode}/hub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 회차의 단어시험 영역별 상태(허브)
+         * @description 영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만. 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
+         */
+        get: operations["getWordTestHub"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/word-tests/lessons/{lessonCode}/latest": {
         parameters: {
             query?: never;
@@ -978,7 +1018,7 @@ export interface paths {
         };
         /**
          * 회차·영역의 내 최근 제출
-         * @description 그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 기능 꺼짐 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다
+         * @description 그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다
          */
         get: operations["getLatestWordTest"];
         put?: never;
@@ -1000,7 +1040,7 @@ export interface paths {
         put?: never;
         /**
          * 단어시험 사진 제출
-         * @description 업로드한 사진을 회차·영역의 답안지로 제출한다. 제출과 채점 작업을 함께 만들고 바로 돌아간다(채점 결과는 제출 조회를 2초 간격으로). 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION). 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다
+         * @description 업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다. AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로). 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded. 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION). 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다
          */
         post: operations["submitWordTest"];
         delete?: never;
@@ -1018,10 +1058,50 @@ export interface paths {
         };
         /**
          * 단어시험 제출 조회
-         * @description 본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐 404 FEATURE_DISABLED
+         * @description 본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
          */
         get: operations["getWordTestSubmission"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/word-tests/submissions/{id}/answer-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 스스로 채점 제출의 정답
+         * @description 사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음). 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다
+         */
+        get: operations["getWordTestAnswerKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/word-tests/submissions/{id}/self-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 스스로 채점 틀린 번호 저장
+         * @description 보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded. 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다. 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
+         */
+        put: operations["putWordTestSelfMarks"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1040,7 +1120,7 @@ export interface paths {
         put?: never;
         /**
          * 단어시험 사진 업로드 주소
-         * @description S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다. 기능 꺼짐 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED
+         * @description S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED
          */
         post: operations["issueWordTestUpload"];
         delete?: never;
@@ -1156,6 +1236,16 @@ export interface components {
              * @description 발급 시각(UTC, 초 단위)
              */
             codeIssuedAt: string;
+        };
+        AnswerKeyResponse: {
+            items: components["schemas"]["Item"][];
+            /** @enum {string} */
+            section: "A" | "B" | "C" | "D";
+            /**
+             * Format: int64
+             * @description 제출 id
+             */
+            submissionId: number;
         };
         BookInfo: {
             /** @example L2-B1 */
@@ -1450,6 +1540,21 @@ export interface components {
             coverage: number;
             /** Format: int64 */
             trackId: number;
+        };
+        Item: {
+            /** @description 정답 대신 맞는 답(없으면 빈 배열). A 뜻은 참고용 */
+            accepted: string[];
+            /** @description 정답 */
+            answer: string;
+            /** @description 영역마다 뜻이 다르다: A 품사(명), B 인쇄된 첫 글자(g, a... o...), C 없음, D 첫 글자와 뜻·품사. 없으면 null */
+            hint: string | null;
+            /**
+             * Format: int32
+             * @description 문항 번호
+             */
+            no: number;
+            /** @description 시험지의 문제(B는 우리말 뜻, A는 영어 단어, C는 보기 목록 — 화면은 C의 prompt를 보이지 않음) */
+            prompt: string;
         };
         LessonDetailCompletion: {
             /** Format: int32 */
@@ -1752,6 +1857,13 @@ export interface components {
              */
             personalCode: string;
         };
+        PersonalCodeRegenerateRequest: {
+            /**
+             * @description 지정할 새 개인 코드: 숫자 4자리 문자열, 0으로 시작 가능. 없거나 빈 문자열이면 서버가 무작위로 발급. 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409 PERSONAL_CODE_TAKEN
+             * @example 0423
+             */
+            personalCode?: string;
+        };
         PersonalCodeResponse: {
             name: string;
             /**
@@ -1836,7 +1948,7 @@ export interface components {
             /** @description 새로 만들 반(5.1 반 만들기와 같은 칸). existingClassId와 둘 중 하나만 */
             newClass?: components["schemas"]["ClassCreateRequest"];
             /** @description 1~50명. 새 학생으로 만든다(기존 학생을 찾아 옮기지 않음) */
-            students: components["schemas"]["StudentCreateItem"][];
+            students: components["schemas"]["RosterImportStudentItem"][];
         };
         /** @description 검사 오류 또는 경고 하나 */
         RosterImportIssue: {
@@ -1868,6 +1980,14 @@ export interface components {
              */
             createdStudents: number;
         };
+        RosterImportStudentItem: {
+            /** @description 10자 이하(예: 중1) */
+            grade?: string;
+            /** @description 1~30자 */
+            name: string;
+            /** @description 50자 이하 */
+            school?: string;
+        };
         RosterImportedClass: {
             /** @description 반 가입 코드(카드 인쇄용) */
             accessCode: string;
@@ -1883,6 +2003,22 @@ export interface components {
             season: string;
             /** @description 이번에 만든 학생, 요청 순서 */
             students: components["schemas"]["PersonalCodeItem"][];
+        };
+        SelfMarksRequest: {
+            /** @description 틀린 문항 번호. 빈 배열 = 전부 맞음. 순서는 상관없음, 그 제출에 없는 번호·중복은 400 VALIDATION(wrongNos) */
+            wrongNos: number[];
+        };
+        SelfMarksResponse: {
+            /**
+             * Format: int32
+             * @description 맞은 문항 수 = total − 틀린 번호 수
+             */
+            score: number;
+            /**
+             * Format: int32
+             * @description 그 제출의 문항 수
+             */
+            total: number;
         };
         SessionCancelRequest: {
             /** @description 메모 100자 이하. 보내지 않으면 원래 메모 그대로, 빈 문자열이면 메모 없음 */
@@ -1982,6 +2118,11 @@ export interface components {
             grade?: string;
             /** @description 1~30자 */
             name: string;
+            /**
+             * @description 지정할 개인 코드(ADR 0050): 숫자 4자리 문자열, 0으로 시작 가능. 없거나 빈 문자열이면 서버가 무작위로 발급. 같은 요청 안 중복은 400, 학원에서 이미 쓰면 409 PERSONAL_CODE_TAKEN
+             * @example 0423
+             */
+            personalCode?: string;
             /** @description 50자 이하 */
             school?: string;
         };
@@ -2669,13 +2810,18 @@ export interface components {
             lessonCode: string;
             /**
              * Format: int32
-             * @description 맞은(correct) 문항 수. graded가 아니면 null
+             * @description 학생이 표시를 고친 횟수(첫 저장 뒤 실제로 바꿔 저장한 횟수, 같은 목록 재전송은 세지 않음). 스스로 채점 제출이 아니거나 표시 전이면 null
+             */
+            markEditCount: number | null;
+            /**
+             * Format: int32
+             * @description 맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null
              */
             score: number | null;
             /** @enum {string} */
             section: "A" | "B" | "C" | "D";
             /**
-             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming·rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
             status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
@@ -2708,12 +2854,12 @@ export interface components {
              */
             prompt: string;
             /**
-             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 "확인 필요")
+             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 "확인 필요"). 스스로 채점 제출은 학생 표시대로 correct·wrong만
              * @enum {string}
              */
             result: "correct" | "wrong" | "blank" | "unclear";
             /**
-             * @description 서버가 읽은 글자. 빈칸·못 읽음이면 ""
+             * @description 서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 ""
              * @example beautful
              */
             written: string;
@@ -2754,7 +2900,7 @@ export interface components {
              */
             score: number | null;
             /**
-             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming·rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
             status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
@@ -2852,6 +2998,42 @@ export interface components {
             /** Format: int32 */
             spellBest: number;
         };
+        WordTestHub: {
+            /** @description 영역 A·B·C·D, 이 순서로 늘 네 개 */
+            sections: components["schemas"]["WordTestHubSection"][];
+        };
+        WordTestHubSection: {
+            /**
+             * @description 가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null
+             * @enum {string|null}
+             */
+            gradingMode: "self" | "ai" | null;
+            /**
+             * Format: int32
+             * @description 맞은 문항 수. done일 때만, 그 밖은 null
+             */
+            score: number | null;
+            /**
+             * @description A·B·C·D
+             * @enum {string}
+             */
+            section: "A" | "B" | "C" | "D";
+            /**
+             * @description unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다
+             * @enum {string}
+             */
+            state: "unavailable" | "not_started" | "awaiting_mark" | "grading" | "done" | "retake";
+            /**
+             * Format: int64
+             * @description 가장 최근 제출 id. 제출이 없거나 unavailable이면 null
+             */
+            submissionId: number | null;
+            /**
+             * Format: int32
+             * @description 그 제출의 문항 수. done일 때만, 그 밖은 null
+             */
+            total: number | null;
+        };
         WordTestItemResult: {
             /**
              * @description 정답. result가 unclear면 null(판정 전이라 주지 않음)
@@ -2869,15 +3051,31 @@ export interface components {
              */
             prompt: string;
             /**
-             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음)
+             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만
              * @enum {string}
              */
             result: "correct" | "wrong" | "blank" | "unclear";
             /**
-             * @description 학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음이면 ""
+             * @description 학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음·스스로 채점 제출이면 ""
              * @example beautful
              */
             written: string;
+        };
+        WordTestLessonItem: {
+            /**
+             * @description 회차 코드
+             * @example L2-B1-05
+             */
+            lessonCode: string;
+            /**
+             * @description 회차 제목
+             * @example Reading Day 5
+             */
+            title: string;
+        };
+        WordTestLessons: {
+            /** @description 열린 회차 중 단어시험 문항이 있는 회차, 반 진도표 순서(두 반이면 반 id 순으로 이어 붙이고 같은 회차는 한 번만). 없으면 빈 배열 */
+            items: components["schemas"]["WordTestLessonItem"][];
         };
         WordTestSubmission: {
             /**
@@ -2892,19 +3090,19 @@ export interface components {
             gradedAt: string | null;
             /** Format: int64 */
             id: number;
-            /** @description 문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음) */
+            /** @description 문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 학생 표시로(result correct·wrong, written "") */
             items?: components["schemas"]["WordTestItemResult"][];
             /** @example L2-B1-05 */
             lessonCode: string;
             /**
              * Format: int32
-             * @description 맞은(correct) 문항 수. graded가 아니면 null
+             * @description 맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null
              */
             score: number | null;
             /** @enum {string} */
             section: "A" | "B" | "C" | "D";
             /**
-             * @description pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming·rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음, 틀린 번호를 저장하면 graded). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
             status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
@@ -2949,7 +3147,7 @@ export interface components {
              */
             id: number;
             /**
-             * @description 제출 상태. 새 제출은 pending
+             * @description 제출 상태. 새 제출은 AI 채점이면 pending, 스스로 채점이면 confirming(정답을 보고 틀린 번호를 저장할 차례)
              * @enum {string}
              */
             status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
@@ -4721,7 +4919,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PersonalCodeRegenerateRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -4761,6 +4963,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TeacherWordTestDetail"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listWordTestLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WordTestLessons"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWordTestHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 회차 코드
+                 * @example L2-B1-05
+                 */
+                lessonCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WordTestHub"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
@@ -4846,7 +5112,7 @@ export interface operations {
                     "*/*": components["schemas"]["WordTestSubmitResponse"];
                 };
             };
-            /** @description 새 제출(status pending) */
+            /** @description 새 제출(AI 채점 pending, 스스로 채점 confirming) */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -4885,6 +5151,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["WordTestSubmission"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWordTestAnswerKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 제출 id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AnswerKeyResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putWordTestSelfMarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 제출 id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfMarksRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelfMarksResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
