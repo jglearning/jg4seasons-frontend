@@ -414,8 +414,6 @@ describe('S-03 홈', () => {
       .getAll()
       .map((q) => JSON.stringify(q.queryKey))
     expect(keys).toContain('["student","home"]')
-    // 단어시험 진입 줄은 꺼 두어(WORD_TEST_ENABLED, #191) 조회도 없다
-    expect(keys.filter((key) => key.includes('wordTest'))).toEqual([])
     for (const key of keys) {
       expect(key).not.toMatch(
         new RegExp(`김민준|${AUTH_MOCK.joinCode}|${AUTH_MOCK.personalCode}|L2-B1"`),

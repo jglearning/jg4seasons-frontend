@@ -41,6 +41,8 @@ const DEFAULTS = {
   gradedAtPoll: 3,
   /** 시험지가 없는 회차 — 최근 제출·허브가 404 NOT_FOUND, 회차 목록에서 빠진다 */
   noSheetCodes: ['L2-B1-02', 'K-B1-02'] as readonly string[],
+  /** 학원 기능(features.wordTest·허용 반) — false면 학생 단어시험 요청이 모두 404 FEATURE_DISABLED(#227) */
+  featureEnabled: true,
   /** 학원 채점 방식(BE #124): self면 제출이 202 confirming(다시 조회해도 그대로), ai면 pending → graded */
   gradingMode: 'self' as 'self' | 'ai',
   /** 회차별 문항 없는 영역 — 허브 unavailable, 최근 제출·제출 404(W-2 ② "D 문항 없음" 확인용) */
@@ -313,6 +315,8 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
     const user = currentUser()
     if (!user) return problem(request, 401, 'UNAUTHORIZED', '다시 들어와 주세요')
     if (user.role !== 'student') return problem(request, 403, 'FORBIDDEN', '이 화면을 볼 수 없어요')
+    if (!WORD_TEST_MOCK.featureEnabled)
+      return problem(request, 404, 'FEATURE_DISABLED', '이 학원은 단어시험을 쓰지 않아요')
     return undefined
   }
   const locked = (request: Request) =>

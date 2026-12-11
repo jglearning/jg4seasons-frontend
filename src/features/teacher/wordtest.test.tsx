@@ -16,9 +16,6 @@ import {
 } from '../../mocks/wordTestData'
 import { renderRoutes } from '../../test/render'
 
-// 진입점은 비용 문제로 꺼 두었다(WORD_TEST_ENABLED, #191) — 진입점 자체를 보는 테스트라 켠 채로 돈다
-vi.mock('../../shared/features', () => ({ WORD_TEST_ENABLED: true }))
-
 // T-05 아래 단어시험 영역별 표와 제출 상세(#175 → #221).
 // 목(L2-B1-05 — 영역 A·B·C, D는 문항 없음 404):
 // - 스스로 채점(기본): (학생 i + 영역 순서) % 5 — 표시 끝 · 표시 끝(2번 고침) · 표시 대기 · 표시 끝(사진 지워짐) · 미제출.
