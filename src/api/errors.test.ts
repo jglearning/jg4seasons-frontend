@@ -28,6 +28,28 @@ describe('toApiError', () => {
     })
   })
 
+  it('확장 필드 indexes는 정수 배열만 꺼낸다(5.2 PERSONAL_CODE_TAKEN)', () => {
+    const taken = toApiError(new Response(null, { status: 409 }), {
+      title: '이미 쓰는 번호',
+      code: 'PERSONAL_CODE_TAKEN',
+      indexes: [0, 2],
+    })
+    expect(taken.indexes).toEqual([0, 2])
+
+    const mixed = toApiError(new Response(null, { status: 409 }), {
+      title: '이미 쓰는 번호',
+      code: 'PERSONAL_CODE_TAKEN',
+      indexes: [1, '2', 1.5, -1, null],
+    })
+    expect(mixed.indexes).toEqual([1])
+
+    const none = toApiError(new Response(null, { status: 409 }), {
+      title: '이미 쓰는 번호',
+      code: 'PERSONAL_CODE_TAKEN',
+    })
+    expect(none.indexes).toEqual([])
+  })
+
   it('본문이 Problem Details가 아니면(예: 게이트웨이 HTML) 상태와 요청 ID만 살린다', () => {
     const error = toApiError(
       new Response(null, { status: 502, headers: { 'X-Request-Id': 'gw-1' } }),

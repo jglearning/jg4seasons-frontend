@@ -9,6 +9,8 @@ export class ApiError extends Error {
   readonly detail?: string
   readonly requestId?: string
   readonly until?: string
+  /** 5.2 PERSONAL_CODE_TAKEN의 확장 필드 — 0부터 센 학생 항목 번호. 없으면 빈 배열 */
+  readonly indexes: readonly number[]
   readonly fieldErrors: ReadonlyArray<{ field: string; message: string }>
   /** 본문이 우리 Problem Details(code 있음)였는지 — 화면에는 쓰지 않고 원인을 가를 때 본다 */
   readonly isProblem: boolean
@@ -20,6 +22,7 @@ export class ApiError extends Error {
     detail?: string
     requestId?: string
     until?: string
+    indexes?: readonly number[]
     fieldErrors?: ReadonlyArray<{ field: string; message: string }>
     isProblem?: boolean
   }) {
@@ -31,6 +34,7 @@ export class ApiError extends Error {
     this.detail = init.detail
     this.requestId = init.requestId
     this.until = init.until
+    this.indexes = init.indexes ?? []
     this.fieldErrors = init.fieldErrors ?? []
     this.isProblem = init.isProblem ?? false
   }
@@ -56,6 +60,12 @@ function readFieldErrors(value: unknown): Array<{ field: string; message: string
     const message = str((item as Record<string, unknown>).message)
     return field && message ? [{ field, message }] : []
   })
+}
+
+/** 0 이상의 정수만(그 밖의 값은 버린다) */
+function readIndexes(value: unknown): number[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((n): n is number => Number.isInteger(n) && (n as number) >= 0)
 }
 
 function requestIdOf(
@@ -104,6 +114,7 @@ export function toApiError(response: Response, body: unknown): ApiError {
     detail: str(problem.detail),
     requestId: requestIdOf(response, problem),
     until: str(problem.until),
+    indexes: readIndexes(problem.indexes),
     fieldErrors: readFieldErrors(problem.errors),
     isProblem: true,
   })
