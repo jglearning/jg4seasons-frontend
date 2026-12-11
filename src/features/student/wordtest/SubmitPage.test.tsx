@@ -35,8 +35,14 @@ let uploadCsrf: Array<string | null>
 beforeEach(() => {
   resetAuthMock()
   resetWordTestMock()
-  // 아래 테스트 대부분은 AI 채점 흐름(#171·#173). 스스로 채점 제출은 맨 아래 묶음에서 self로
+  // 아래 테스트 대부분은 AI 채점 흐름(#171·#173). 스스로 채점 제출은 맨 아래 묶음에서 self로.
+  // 최근 제출을 목 밖 값으로 바꿔 끼우는 테스트가 많아, 채점 끝난 제출의 갈래(정답 조회)는 409로 AI 결과에 보낸다
   WORD_TEST_MOCK.gradingMode = 'ai'
+  server.use(
+    http.get('*/api/v1/word-tests/submissions/:id/answer-key', () =>
+      problem(409, 'NOT_SELF_GRADING'),
+    ),
+  )
   setMockSession('student')
   // jsdom에는 objectURL이 없다
   Object.defineProperty(URL, 'createObjectURL', {
@@ -297,7 +303,7 @@ describe('채점 중', () => {
   })
 
   // 안전장치: 1단계에는 오지 않는 값이 와도 2초 조회에 갇히지 않는다 — 조회를 멈추고 홈으로 나갈 길
-  it.each(['confirming', 'rejected', 'unknown_status'])(
+  it.each(['rejected', 'unknown_status'])(
     '%s가 오면 조회를 멈추고 확인 안내 + 홈으로',
     { timeout: 10_000 },
     async (status) => {
@@ -318,17 +324,6 @@ describe('채점 중', () => {
       expect(polls()).toHaveLength(1)
     },
   )
-
-  it('최근 제출이 confirming이면 조회 없이 확인 안내', async () => {
-    server.use(
-      http.get('*/api/v1/word-tests/lessons/:code/latest', () =>
-        HttpResponse.json(submission({ status: 'confirming' })),
-      ),
-    )
-    renderRoutes(routes, { initialEntries: [PATH] })
-    expect(await screen.findByText(COPY.held)).toBeInTheDocument()
-    expect(polls()).toHaveLength(0)
-  })
 })
 
 describe('다시 들어오기', () => {
@@ -586,7 +581,7 @@ describe('조회·사진 실패(#173 리뷰)', () => {
     expect(polls()).toHaveLength(1)
   })
 
-  it('모르는 status는 확인 안내로 받고 경고를 남긴다(confirming·rejected는 남기지 않음)', async () => {
+  it('모르는 status는 확인 안내로 받고 경고를 남긴다', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     server.use(
       http.get('*/api/v1/word-tests/lessons/:code/latest', () =>
@@ -596,18 +591,6 @@ describe('조회·사진 실패(#173 리뷰)', () => {
     renderRoutes(routes, { initialEntries: [PATH] })
     expect(await screen.findByText(COPY.held)).toBeInTheDocument()
     expect(warned).toHaveBeenCalledWith('[wordtest] unknown status', 'cancelled')
-  })
-
-  it('confirming은 경고를 남기지 않는다', async () => {
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    server.use(
-      http.get('*/api/v1/word-tests/lessons/:code/latest', () =>
-        HttpResponse.json(submission({ status: 'confirming' })),
-      ),
-    )
-    renderRoutes(routes, { initialEntries: [PATH] })
-    expect(await screen.findByText(COPY.held)).toBeInTheDocument()
-    expect(warned).not.toHaveBeenCalled()
   })
 
   it('사진을 줄이지 못하면 오류 줄 + 원인 기록(이름·고정 메시지)', async () => {
@@ -628,6 +611,12 @@ describe('조회·사진 실패(#173 리뷰)', () => {
 })
 
 describe('영역별 제출(#219)', () => {
+  // 이 묶음은 스스로 채점 학원(목 기본) — 위의 AI 흐름용 정답 조회 409를 걷어 낸다
+  beforeEach(() => {
+    server.resetHandlers()
+    WORD_TEST_MOCK.gradingMode = 'self'
+  })
+
   it.each([
     ['a', 'A', '뜻 쓰기'],
     ['c', 'C', '짧은 글'],
@@ -635,7 +624,6 @@ describe('영역별 제출(#219)', () => {
   ] as const)(
     '주소의 영역(%s)으로 제목·안내·조회·제출 영역이 정해진다',
     async (slug, section, label) => {
-      WORD_TEST_MOCK.gradingMode = 'self'
       const user = userEvent.setup()
       // L2-B1-05는 D 문항이 없다 — 네 영역 모두 있는 L2-B1-03으로
       renderRoutes(routes, { initialEntries: [`/lessons/L2-B1-03/word-test/${slug}`] })
@@ -649,7 +637,8 @@ describe('영역별 제출(#219)', () => {
       await screen.findByRole('img', { name: '찍은 답안지' })
       await user.click(sendButton())
 
-      await screen.findByRole('heading', { level: 2, name: label })
+      // 올리면 바로 그 영역 정답 표시(W-4)
+      await screen.findByRole('heading', { level: 1, name: COPY.markTitle(label) })
       expect(submitBodies[0]).toMatchObject({ lessonCode: 'L2-B1-03', section })
     },
   )
@@ -660,8 +649,7 @@ describe('영역별 제출(#219)', () => {
     expect(router.state.location.pathname).toBe(`/lessons/${CODE}/word-test`)
   })
 
-  it('스스로 채점 제출(202 confirming)은 다시 조회하지 않고 허브로 — 그 영역이 "표시 전"으로 바뀐다', async () => {
-    WORD_TEST_MOCK.gradingMode = 'self'
+  it('스스로 채점 제출(202 confirming)은 같은 주소에서 정답 표시로 — 표시 없이 뒤로 가면 허브가 "표시 전"', async () => {
     const user = userEvent.setup()
     // 허브에서 들어와 올린다(허브 캐시가 있는 상태 — 돌아가면 다시 받아야 한다)
     const { router } = renderRoutes(routes, { initialEntries: [`/lessons/${CODE}/word-test`] })
@@ -674,10 +662,15 @@ describe('영역별 제출(#219)', () => {
     await screen.findByRole('img', { name: '찍은 답안지' })
     await user.click(sendButton())
 
-    await screen.findByText(COPY.hubState.awaiting_mark)
-    expect(router.state.location.pathname).toBe(`/lessons/${CODE}/word-test`)
-    expect(polls()).toHaveLength(0)
-    // 허브로 바꿔 넣었다(뒤로 가면 제출 화면이 아니라 허브에 들어온 곳)
-    expect(router.state.historyAction).toBe('REPLACE')
+    await screen.findByRole('heading', { level: 1, name: COPY.markTitle('철자 쓰기') })
+    expect(router.state.location.pathname).toBe(PATH)
+    // confirming은 채점을 기다리지 않는다 — 제출 조회 한 번(2초 조회 없음)
+    await wait(POLL_MS + 300)
+    expect(polls()).toHaveLength(1)
+
+    // 틀림 표시가 없으니 묻지 않고 나간다
+    await user.click(screen.getByRole('button', { name: '뒤로' }))
+    expect(await screen.findByText(COPY.hubState.awaiting_mark)).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 })

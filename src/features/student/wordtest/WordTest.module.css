@@ -332,6 +332,226 @@
   text-align: center;
 }
 
+/* ── 정답 보기·틀린 번호 표시(W-4, #220) ── */
+
+.markGuide {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+/* A 영역만: 안내 아래 흰 상자 한 줄(보드 M3c) */
+.markNote {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--white);
+  border: var(--border-card) solid var(--line);
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* 내가 올린 사진 — 가로 가득, 높이 200 잘림. 누르면 크게 보기 */
+.myPhoto {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 200px;
+  flex: none;
+  padding: 0;
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-card-student);
+  background: var(--white);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.myPhotoImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.zoomChip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--white);
+  border: var(--border-card) solid var(--line-strong);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 번호 줄 — 한 카드 안 줄마다 버튼(높이 64 이상), 줄 사이 1px 선 */
+.markList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--white);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-card-student);
+  overflow: hidden;
+}
+
+.markList li + li {
+  border-top: var(--border-card) solid var(--line);
+}
+
+.markRow {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px var(--space-4);
+  border: 0;
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+/* 틀림 — 줄 옅은 빨강 면 + 동그라미 빨강 테두리(NumberCircle overdue) + 오른쪽 X "틀림" */
+.markRow[data-wrong] {
+  background: var(--bad-bg);
+}
+
+.markRow:focus-visible {
+  outline-offset: -4px;
+}
+
+.markState {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.markRow[data-wrong] .markState {
+  color: var(--ink);
+}
+
+.markX {
+  color: var(--bad);
+}
+
+.answerLines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.answerText {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.answerSub {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+/* 아래 고정 저장 — 바탕은 화면 바탕(레벨 옅은 색)으로 목록 위를 덮는다 */
+.markBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: auto calc(-1 * var(--gutter-student)) calc(-1 * var(--space-6));
+  padding: var(--space-2) var(--gutter-student) calc(16px + env(safe-area-inset-bottom));
+  background: var(--L-tint);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* 저장 실패 — 글자는 ink, 빨강은 아이콘만(DESIGN.md 1.5). 자리는 늘 둔다 */
+.saveError {
+  margin: 0;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.saveErrorIcon {
+  flex: none;
+  color: var(--bad);
+}
+
+/* ── 스스로 채점 결과(W-5, #220) ── */
+
+/* W-5 틀린 번호 묶음: 흰 상자 하나, 줄마다 윗선(보드 R2) */
+.wrongGroup {
+  padding: 14px var(--space-4) 6px;
+  background: var(--white);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-card-student);
+}
+
+.wrongGroupTitle {
+  margin: 0;
+  padding-bottom: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.wrongList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wrongRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) 0;
+  border-top: var(--border-card) solid var(--line);
+}
+
+.allCorrectLine {
+  margin: var(--space-2) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

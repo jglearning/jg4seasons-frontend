@@ -124,6 +124,37 @@ export function submissionQuery(id: number) {
   })
 }
 
+export type AnswerKey = Schemas['AnswerKeyResponse']
+export type AnswerItem = AnswerKey['items'][number]
+
+/**
+ * 스스로 채점 제출의 정답(BE #124, 사진 주소 BE #132). 사진을 낸 뒤에만 열린다.
+ * imageUrl은 5분 서명 주소 — 쿼리 기본 staleTime(30초) 뒤 다시 들어오면 새 주소를 받는다
+ */
+export function answerKeyQuery(id: number) {
+  return queryOptions({
+    queryKey: ['student', 'wordTest', 'answerKey', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/word-tests/submissions/{id}/answer-key', { params: { path: { id } } }),
+      ),
+  })
+}
+
+/**
+ * 틀린 번호 저장(BE #124) 뒤 그 제출을 다시 받아 돌려준다 — 결과 화면(W-5)은 서버가 저장한 표시(items)로 그린다.
+ * 저장은 같은 목록이면 바뀌는 것이 없어(서버 멱등) 다시 조회가 실패해 다시 눌러도 안전하다
+ */
+export async function saveSelfMarks(id: number, wrongNos: number[]) {
+  await unwrap(
+    api.PUT('/api/v1/word-tests/submissions/{id}/self-marks', {
+      params: { path: { id } },
+      body: { wrongNos },
+    }),
+  )
+  return unwrap(api.GET('/api/v1/word-tests/submissions/{id}', { params: { path: { id } } }))
+}
+
 /** 회차·영역의 내 최근 제출. 없으면(204) null */
 export function latestQuery(lessonCode: string, section: WordTestSection) {
   return queryOptions({
