@@ -190,7 +190,9 @@
 /* A-02 학생 추가 — 한 줄에 학생 하나(이름·학교·학년·지우기) */
 .studentRow {
   display: grid;
-  grid-template-columns: 2rem minmax(10rem, 1.4fr) minmax(8rem, 1fr) minmax(6rem, 0.7fr) auto;
+  grid-template-columns:
+    2rem minmax(10rem, 1.4fr) minmax(8rem, 1fr) minmax(6rem, 0.7fr) minmax(10rem, 0.8fr)
+    auto;
   align-items: start;
   gap: var(--space-3);
   margin: 0;
