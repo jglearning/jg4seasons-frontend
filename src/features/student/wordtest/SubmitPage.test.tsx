@@ -25,7 +25,7 @@ vi.mock('./resizeImage', () => ({
 }))
 
 const CODE = 'L2-B1-05'
-const PATH = `/lessons/${CODE}/word-test`
+const PATH = `/lessons/${CODE}/word-test/b`
 
 /** 보낸 요청: 경로(메서드 포함)와 제출 본문 */
 let requests: string[]
@@ -35,6 +35,8 @@ let uploadCsrf: Array<string | null>
 beforeEach(() => {
   resetAuthMock()
   resetWordTestMock()
+  // 아래 테스트 대부분은 AI 채점 흐름(#171·#173). 스스로 채점 제출은 맨 아래 묶음에서 self로
+  WORD_TEST_MOCK.gradingMode = 'ai'
   setMockSession('student')
   // jsdom에는 objectURL이 없다
   Object.defineProperty(URL, 'createObjectURL', {
@@ -114,10 +116,13 @@ async function pickPhoto() {
 describe('찍기 화면', () => {
   it('처음 들어오면 머리 줄·안내 세 줄·찍기 버튼, 카메라 입력은 뒤쪽 카메라 사진만', async () => {
     renderRoutes(routes, { initialEntries: [PATH] })
-    expect(await screen.findByRole('heading', { name: COPY.title })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: COPY.submitTitle('철자 쓰기') }),
+    ).toBeInTheDocument()
     expect(screen.getByText(CODE)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: COPY.take })).toBeEnabled()
-    for (const line of COPY.guide) expect(screen.getByText(line)).toBeInTheDocument()
+    for (const line of COPY.guide('B')) expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.getByText(COPY.photoUse)).toBeInTheDocument()
     expect(input()).toHaveAttribute('accept', 'image/*')
     expect(input()).toHaveAttribute('capture', 'environment')
     expect(requests).toContain(`GET /api/v1/word-tests/lessons/${CODE}/latest`)
@@ -127,7 +132,9 @@ describe('찍기 화면', () => {
     await pickPhoto()
     expect(screen.getByRole('button', { name: COPY.retake })).toBeEnabled()
     expect(sendButton()).toBeEnabled()
-    expect(screen.queryByText(COPY.guide[0])).not.toBeInTheDocument()
+    expect(screen.queryByText(COPY.guide('B')[0])).not.toBeInTheDocument()
+    // 사진 용도 안내는 고른 뒤에도 같은 자리(W-3 S3)
+    expect(screen.getByText(COPY.photoUse)).toBeInTheDocument()
   })
 })
 
@@ -359,7 +366,7 @@ describe('다시 들어오기', () => {
   })
 
   it('잠긴 회차(423)는 서버 문구와 홈으로', async () => {
-    renderRoutes(routes, { initialEntries: ['/lessons/L2-B1-09/word-test'] })
+    renderRoutes(routes, { initialEntries: ['/lessons/L2-B1-09/word-test/b'] })
     expect(await screen.findByText('아직 열리지 않은 회차예요')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: COPY.home })).toHaveAttribute('href', '/')
     expect(screen.queryByRole('button', { name: COPY.take })).not.toBeInTheDocument()
@@ -467,7 +474,7 @@ describe('결과(#173)', () => {
 
     expect(await screen.findByText(/ \/ 48$/)).toBeInTheDocument()
     expect(screen.queryByText('2 / 5')).not.toBeInTheDocument()
-    const cached = client.getQueryData<WordTestSubmission>(latestQuery(CODE).queryKey)
+    const cached = client.getQueryData<WordTestSubmission>(latestQuery(CODE, 'B').queryKey)
     expect(cached?.id).toBe(318)
     expect(cached?.status).toBe('graded')
   })
@@ -481,7 +488,7 @@ describe('결과(#173)', () => {
     await user.click(await screen.findByRole('button', { name: COPY.send }))
 
     expect(await screen.findByText(COPY.grading)).toBeInTheDocument()
-    expect(client.getQueryState(latestQuery(CODE).queryKey)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(latestQuery(CODE, 'B').queryKey)?.isInvalidated).toBe(true)
   })
 
   it('모두 맞으면 "모두 맞았어요", 틀린 단어 묶음과 단어 카드 버튼이 없다', async () => {
@@ -617,5 +624,60 @@ describe('조회·사진 실패(#173 리뷰)', () => {
       name: 'Error',
       message: 'image decode failed',
     })
+  })
+})
+
+describe('영역별 제출(#219)', () => {
+  it.each([
+    ['a', 'A', '뜻 쓰기'],
+    ['c', 'C', '짧은 글'],
+    ['d', 'D', '관련어'],
+  ] as const)(
+    '주소의 영역(%s)으로 제목·안내·조회·제출 영역이 정해진다',
+    async (slug, section, label) => {
+      WORD_TEST_MOCK.gradingMode = 'self'
+      const user = userEvent.setup()
+      // L2-B1-05는 D 문항이 없다 — 네 영역 모두 있는 L2-B1-03으로
+      renderRoutes(routes, { initialEntries: [`/lessons/L2-B1-03/word-test/${slug}`] })
+      expect(
+        await screen.findByRole('heading', { name: COPY.submitTitle(label) }),
+      ).toBeInTheDocument()
+      expect(await screen.findByText(COPY.guide(section)[0])).toBeInTheDocument()
+      expect(requests).toContain('GET /api/v1/word-tests/lessons/L2-B1-03/latest')
+
+      await user.upload(input(), photo())
+      await screen.findByRole('img', { name: '찍은 답안지' })
+      await user.click(sendButton())
+
+      await screen.findByRole('heading', { level: 2, name: label })
+      expect(submitBodies[0]).toMatchObject({ lessonCode: 'L2-B1-03', section })
+    },
+  )
+
+  it('모르는 영역 글자는 허브로', async () => {
+    const { router } = renderRoutes(routes, { initialEntries: [`/lessons/${CODE}/word-test/x`] })
+    await screen.findByRole('heading', { level: 1, name: /단어시험$/ })
+    expect(router.state.location.pathname).toBe(`/lessons/${CODE}/word-test`)
+  })
+
+  it('스스로 채점 제출(202 confirming)은 다시 조회하지 않고 허브로 — 그 영역이 "표시 전"으로 바뀐다', async () => {
+    WORD_TEST_MOCK.gradingMode = 'self'
+    const user = userEvent.setup()
+    // 허브에서 들어와 올린다(허브 캐시가 있는 상태 — 돌아가면 다시 받아야 한다)
+    const { router } = renderRoutes(routes, { initialEntries: [`/lessons/${CODE}/word-test`] })
+    const bRow = (await screen.findByRole('heading', { level: 2, name: '철자 쓰기' })).closest(
+      'section',
+    ) as HTMLElement
+    await user.click(within(bRow).getByRole('link'))
+    await screen.findByRole('button', { name: COPY.take })
+    await user.upload(input(), photo())
+    await screen.findByRole('img', { name: '찍은 답안지' })
+    await user.click(sendButton())
+
+    await screen.findByText(COPY.hubState.awaiting_mark)
+    expect(router.state.location.pathname).toBe(`/lessons/${CODE}/word-test`)
+    expect(polls()).toHaveLength(0)
+    // 허브로 바꿔 넣었다(뒤로 가면 제출 화면이 아니라 허브에 들어온 곳)
+    expect(router.state.historyAction).toBe('REPLACE')
   })
 })

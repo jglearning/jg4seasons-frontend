@@ -2,8 +2,10 @@ import { queryOptions } from '@tanstack/react-query'
 import { api } from '../../../api'
 import { ApiError, fallbackTitle, toApiError, unwrap } from '../../../api/errors'
 import type { components } from '../../../api/generated/schema'
+import { isWordTestSection, wordTestHubPath } from '../../../shared/wordTestHub'
 
-// 단어시험 사진 채점 1단계(시연용, #171). 학생 API — 업로드 주소 발급 → S3에 PUT → 제출 → 상태 조회.
+// 단어시험 학생 API — 업로드 주소 발급 → S3에 PUT → 제출 → 상태 조회(#171), 회차 목록(#219).
+// 스스로 채점(BE #124) 제출은 202 confirming으로 오고 다시 조회하지 않는다. 허브 조회는 shared/wordTestHub.
 // 타입은 생성 타입(BE #71, #179에서 손 선언을 교체). 아래 이름은 화면·목·테스트가 쓰는 별칭
 
 type Schemas = components['schemas']
@@ -17,20 +19,25 @@ export type WordTestStatus = WordTestSubmission['status']
 /** unclear: 글자가 흐려 판단 못 한 문항(score에 들어가지 않음, total에는 포함 — BE #71) */
 export type WordTestResult = WordTestItem['result']
 
-/** 이번에 만드는 영역(B 철자 쓰기). 값으로 다뤄 나중에 영역을 늘린다 */
-export const SECTION_SPELLING: WordTestSection = 'B'
-
-/** 학생이 낼 수 있는 영역 — 목록(#185)이 회차마다 이 영역들의 최근 제출을 본다. A·C·D는 2차에 여기에 더한다 */
-export const OPEN_SECTIONS: readonly WordTestSection[] = [SECTION_SPELLING]
-
 /**
- * 제출 화면 주소 — 진입 줄·목록이 같이 쓴다. B는 영역 없는 주소(#171부터 쓰던 주소 그대로).
- * 다른 영역은 `?section=`으로 — 제출 화면이 그 값을 읽게 하는 것은 영역을 열 때(지금 OPEN_SECTIONS는 B뿐)
+ * 영역 제출 화면 주소(#219) — 허브(`/lessons/:code/word-test`) 아래 영역 글자 소문자(`…/word-test/b`).
+ * 허브 주소는 shared/wordTestHub의 wordTestHubPath
  */
-export function wordTestPath(lessonCode: string, section: WordTestSection = SECTION_SPELLING) {
-  const path = `/lessons/${lessonCode}/word-test`
-  return section === SECTION_SPELLING ? path : `${path}?section=${section}`
+export function sectionPath(lessonCode: string, section: WordTestSection): string {
+  return `${wordTestHubPath(lessonCode)}/${section.toLowerCase()}`
 }
+
+/** 주소의 영역 글자(소문자)를 영역으로. 모르는 값이면 null */
+export function sectionFromPath(value: string | undefined): WordTestSection | null {
+  const upper = value?.toUpperCase()
+  return isWordTestSection(upper) ? upper : null
+}
+
+/** 단어시험 회차 목록(BE #128) — 열린 회차 중 어느 영역이든 문항이 있는 회차, 진도표 순서 */
+export const testLessonsQuery = queryOptions({
+  queryKey: ['student', 'wordTest', 'lessons'],
+  queryFn: () => unwrap(api.GET('/api/v1/word-tests/lessons')),
+})
 
 /**
  * 조회를 멈출 상태 — 채점이 도는 중(pending·grading)이 아닌 모든 값.
@@ -117,8 +124,8 @@ export function submissionQuery(id: number) {
   })
 }
 
-/** 회차의 내 최근 제출. 없으면(204) null */
-export function latestQuery(lessonCode: string, section: WordTestSection = SECTION_SPELLING) {
+/** 회차·영역의 내 최근 제출. 없으면(204) null */
+export function latestQuery(lessonCode: string, section: WordTestSection) {
   return queryOptions({
     queryKey: ['student', 'wordTest', 'latest', lessonCode, section],
     queryFn: async (): Promise<WordTestSubmission | null> => {

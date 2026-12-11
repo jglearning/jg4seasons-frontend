@@ -5,9 +5,11 @@ import type {
   WordTestSection,
   WordTestSubmission,
 } from '../features/student/wordtest/wordTestApi'
+import type { components } from '../api/generated/schema'
+import type { WordTestHub } from '../shared/wordTestHub'
 import { mockActiveStudents, mockStudent } from './adminData'
 import { LESSON_MOCK } from './lessonData'
-import { STUDENT_MOCK } from './studentData'
+import { buildLessons, STUDENT_MOCK } from './studentData'
 import { buildWords } from './wordData'
 
 // 단어시험 사진 채점 목(#171) — 백엔드와 합의한 계약(11/24) 그대로(아래 D-1~D-7은 그 계약의 절 번호).
@@ -15,6 +17,8 @@ import { buildWords } from './wordData'
 // 업로드 주소는 같은 출처 /mock-upload/…(이 PUT도 목이 받는다). 제출 뒤 조회할 때마다 pending → grading → graded.
 // 문항 수는 영역·레벨마다 다르다(B 철자 쓰기: 그린 47~48, 민트 34~35) — 민트(L1)는 35개, 그 밖은 48개.
 // 단어는 wordData의 지어낸 단어를 돌려 쓴다(교재 시험지를 공개 저장소에 넣지 않는다)
+
+type WordTestLessons = components['schemas']['WordTestLessons']
 
 type Helpers = {
   problem: (
@@ -34,16 +38,25 @@ const DEFAULTS = {
   /** 조회 몇 번째부터 grading · graded인가(제출 직후 첫 조회 = 1). 테스트가 바꿔 쓴다 */
   gradingAtPoll: 1,
   gradedAtPoll: 3,
-  /** 시험지가 없는 회차 — 최근 제출 조회가 404 NOT_FOUND(목록 #185에서 빠지는 회차 확인용) */
+  /** 시험지가 없는 회차 — 최근 제출·허브가 404 NOT_FOUND, 회차 목록에서 빠진다 */
   noSheetCodes: ['L2-B1-02', 'K-B1-02'] as readonly string[],
+  /** 학원 채점 방식(BE #124): self면 제출이 202 confirming(다시 조회해도 그대로), ai면 pending → graded */
+  gradingMode: 'self' as 'self' | 'ai',
+  /** 회차별 문항 없는 영역 — 허브 unavailable, 최근 제출·제출 404(W-2 ② "D 문항 없음" 확인용) */
+  missingSections: {
+    'L2-B1-05': ['D'],
+    'K-B1-05': ['D'],
+  } as Record<string, readonly WordTestSection[]>,
 }
 
 export const WORD_TEST_MOCK = {
   ...DEFAULTS,
   totalByLevel: { mint: 35, other: 48 },
+  /** B 밖 영역의 칸 수(민트 Class 1 예: A 29 · C 15 · D 19) */
+  totalBySection: { A: 29, C: 15, D: 19 },
 }
 
-type Stored = { submission: WordTestSubmission; polls: number }
+type Stored = { submission: WordTestSubmission; polls: number; mode: 'self' | 'ai' }
 
 let nextId = 318
 const submissions = new Map<number, Stored>()
@@ -70,9 +83,74 @@ const isSection = (value: unknown): value is WordTestSection =>
 const isOpen = (code: string) =>
   (LESSON_MOCK.openCodes as readonly string[]).includes(code) || /^K-B1-0[1-5]$/.test(code)
 
-export function mockItemTotal(lessonCode: string): number {
+export function mockItemTotal(lessonCode: string, section: WordTestSection = 'B'): number {
+  if (section !== 'B') return WORD_TEST_MOCK.totalBySection[section]
   const mint = lessonCode.startsWith('L1-') || (STUDENT_MOCK.level.code as string) === 'L1'
   return mint ? WORD_TEST_MOCK.totalByLevel.mint : WORD_TEST_MOCK.totalByLevel.other
+}
+
+/** 그 회차·영역에 문항이 있나 — 시험지 없는 회차·문항 없는 영역이면 false */
+function hasItems(lessonCode: string, section: WordTestSection): boolean {
+  if (WORD_TEST_MOCK.noSheetCodes.includes(lessonCode)) return false
+  return !(WORD_TEST_MOCK.missingSections[lessonCode] ?? []).includes(section)
+}
+
+/** 스스로 채점 결과(BE #128): correct·wrong만, written은 "" */
+function selfItems(total: number, wrongNos: readonly number[]): WordTestItem[] {
+  return buildItems(total).map(({ no, prompt, answer }) => ({
+    no,
+    prompt,
+    answer,
+    written: '',
+    result: wrongNos.includes(no) ? 'wrong' : 'correct',
+  }))
+}
+
+/**
+ * dev:mock 화면 확인용 스스로 채점 제출(#219) — 브라우저 목(browser.ts)과 테스트가 부른다.
+ * wrongNos가 있으면 표시 끝(graded), 없으면 표시 대기(confirming)
+ */
+export function seedSelfSubmission(
+  lessonCode: string,
+  section: WordTestSection,
+  wrongNos?: readonly number[],
+) {
+  const id = nextId++
+  const total = mockItemTotal(lessonCode, section)
+  const marked = wrongNos !== undefined
+  const submission: WordTestSubmission = {
+    id,
+    lessonCode,
+    section,
+    attemptNo: 1,
+    status: marked ? 'graded' : 'confirming',
+    score: marked ? total - wrongNos.length : null,
+    total,
+    submittedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    gradedAt: marked ? new Date(Date.now() - 86_390_000).toISOString() : null,
+    ...(marked ? { items: selfItems(total, wrongNos) } : {}),
+  }
+  submissions.set(id, { submission, polls: 0, mode: 'self' })
+  latest.set(`${lessonCode}:${section}`, id)
+  return id
+}
+
+type HubState = 'not_started' | 'awaiting_mark' | 'grading' | 'done' | 'retake'
+
+/** 허브 영역 상태 — 그 영역의 가장 최근 제출 하나로(BE #128) */
+function hubStateOf(status: WordTestSubmission['status']): HubState {
+  switch (status) {
+    case 'confirming':
+      return 'awaiting_mark'
+    case 'graded':
+      return 'done'
+    case 'pending':
+    case 'grading':
+      return 'grading'
+    case 'failed':
+    case 'rejected':
+      return 'retake'
+  }
 }
 
 /**
@@ -139,7 +217,7 @@ export function seedWordTestSubmission(lessonCode: string, status: 'graded' | 'g
     gradedAt: status === 'graded' ? new Date(Date.now() - 86_390_000).toISOString() : null,
     ...(status === 'graded' ? { items } : {}),
   }
-  submissions.set(id, { submission, polls: status === 'grading' ? -1_000_000 : 0 })
+  submissions.set(id, { submission, polls: status === 'grading' ? -1_000_000 : 0, mode: 'ai' })
   latest.set(`${lessonCode}:${SECTION_B}`, id)
 }
 
@@ -153,7 +231,8 @@ function view(stored: Stored): WordTestSubmission {
 
 function advance(stored: Stored) {
   const s = stored.submission
-  if (s.status === 'graded' || s.status === 'failed') return
+  // 스스로 채점은 서버가 혼자 넘어가지 않는다(학생이 표시를 저장해야 graded)
+  if (stored.mode === 'self' || s.status === 'graded' || s.status === 'failed') return
   stored.polls += 1
   if (stored.polls >= WORD_TEST_MOCK.gradedAtPoll) {
     const items = studentItems(s.total)
@@ -228,6 +307,8 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
         return HttpResponse.json({ id, status }, { status: 200 })
       }
       if (!isOpen(lessonCode)) return locked(request)
+      if (!hasItems(lessonCode, section))
+        return problem(request, 404, 'NOT_FOUND', '시험지를 찾을 수 없어요')
       if (!uploaded.has(imageKey))
         return problem(request, 400, 'INVALID_IMAGE', '사진을 쓸 수 없어요')
       const count = dailyCount.get(lessonCode) ?? 0
@@ -235,18 +316,19 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
         return problem(request, 429, 'DAILY_LIMIT', '오늘은 더 올릴 수 없어요')
       dailyCount.set(lessonCode, count + 1)
       const id = nextId++
+      const mode = WORD_TEST_MOCK.gradingMode
       const submission: WordTestSubmission = {
         id,
         lessonCode,
         section,
         attemptNo: count + 1,
-        status: 'pending',
+        status: mode === 'self' ? 'confirming' : 'pending',
         score: null,
-        total: mockItemTotal(lessonCode),
+        total: mockItemTotal(lessonCode, section),
         submittedAt: new Date().toISOString(),
         gradedAt: null,
       }
-      submissions.set(id, { submission, polls: 0 })
+      submissions.set(id, { submission, polls: 0, mode })
       byClientId.set(clientSubmissionId, id)
       latest.set(`${lessonCode}:${section}`, id)
       return HttpResponse.json({ id, status: submission.status }, { status: 202 })
@@ -272,13 +354,55 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
       const section = new URL(request.url).searchParams.get('section')
       if (!isSection(section)) return problem(request, 400, 'VALIDATION', '요청 형식이 맞지 않아요')
       if (!isOpen(code)) return locked(request)
-      if (WORD_TEST_MOCK.noSheetCodes.includes(code))
+      if (!hasItems(code, section))
         return problem(request, 404, 'NOT_FOUND', '시험지를 찾을 수 없어요')
       const id = latest.get(`${code}:${section}`)
       if (id === undefined) return new HttpResponse(null, { status: 204 })
       const stored = submissions.get(id)!
       advance(stored)
       return HttpResponse.json(view(stored))
+    }),
+
+    // 회차 목록(BE #128) — 학생 진도표의 열린 회차 중 문항이 있는 회차
+    http.get('*/api/v1/word-tests/lessons', async ({ request }) => {
+      await delay()
+      const denied = studentOnly(request)
+      if (denied) return denied
+      const items = buildLessons()
+        .groups.flatMap((group) => group.lessons)
+        .filter(
+          (lesson) => isOpen(lesson.code) && !WORD_TEST_MOCK.noSheetCodes.includes(lesson.code),
+        )
+        .map((lesson) => ({ lessonCode: lesson.code, title: lesson.title }))
+      return HttpResponse.json<WordTestLessons>({ items })
+    }),
+
+    // 회차 허브(BE #128) — 영역 A·B·C·D 순서로 늘 넷, 그 영역의 가장 최근 제출 하나로 상태
+    http.get('*/api/v1/word-tests/lessons/:code/hub', async ({ request, params }) => {
+      await delay()
+      const denied = studentOnly(request)
+      if (denied) return denied
+      const code = String(params.code)
+      if (!isOpen(code)) return locked(request)
+      if (WORD_TEST_MOCK.noSheetCodes.includes(code))
+        return problem(request, 404, 'NOT_FOUND', '시험지를 찾을 수 없어요')
+      const sections = SECTIONS.map((section) => {
+        const none = { section, gradingMode: null, submissionId: null, score: null, total: null }
+        if (!hasItems(code, section)) return { ...none, state: 'unavailable' as const }
+        const id = latest.get(`${code}:${section}`)
+        if (id === undefined) return { ...none, state: 'not_started' as const }
+        const { submission, mode } = submissions.get(id)!
+        const state = hubStateOf(submission.status)
+        return {
+          section,
+          state,
+          gradingMode: mode,
+          submissionId: id,
+          score: state === 'done' ? submission.score : null,
+          total: state === 'done' ? submission.total : null,
+        }
+      })
+      return HttpResponse.json<WordTestHub>({ sections })
     }),
   ]
 }

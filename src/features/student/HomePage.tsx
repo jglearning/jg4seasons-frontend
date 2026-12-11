@@ -17,7 +17,7 @@ import { StudentTabs } from './StudentTabs'
 import { homeQuery, type StudentHome } from './studentApi'
 import { WORD_TEST_ENABLED } from '../../shared/features'
 import { TalkEntry } from './talk/TalkEntry'
-import { WordTestEntry } from './wordtest/WordTestEntry'
+import { WordTestEntry } from '../../shared/ui/WordTestEntry'
 import styles from './HomePage.module.css'
 
 // S-03 홈(STU-01, v0.2 지시문 §6.3 · 와이어프레임 Main·S03_HomeLevels).

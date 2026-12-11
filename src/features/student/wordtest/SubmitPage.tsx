@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ScanText, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, isPermanentError } from '../../../api/errors'
 import { lessonLevelCode } from '../../../shared/lessonLabel'
 import {
@@ -16,13 +16,14 @@ import { Card } from '../../../shared/ui/Card'
 import { NumberCircle } from '../../../shared/ui/NumberCircle'
 import { StatusPanel } from '../../../shared/ui/StatusPanel'
 import { StudentLayout } from '../../../shared/ui/StudentLayout'
+import { hubQuery, SECTION_LABEL, wordTestHubPath } from '../../../shared/wordTestHub'
 import { resizeImage } from './resizeImage'
 import { ResultView } from './ResultView'
 import {
   isSettled,
   latestQuery,
   newSubmissionId,
-  SECTION_SPELLING,
+  sectionFromPath,
   sendPhoto,
   submissionQuery,
   type WordTestSection,
@@ -32,26 +33,29 @@ import {
 import styles from './WordTest.module.css'
 import { COPY, POLL_MS, SLOW_MS } from './wordTestCopy'
 
-// 단어시험 사진 제출(#171)과 결과(#173, 1단계 시연용) — 책의 B 철자 쓰기 쪽을 찍어 올리고,
-// 채점을 기다려 문항별 결과(ResultView)를 보인다.
-// 와이어프레임 없음: v0.2 부품(턱 버튼·번호 동그라미·진행 바·흰 카드·상태 안내)만으로 조립.
-// 화면은 서버 status 하나로 가른다(StatusView). 2단계에서 confirming·rejected 전용 화면을 그 자리에 끼운다.
-// 다시 들어오면 회차의 최근 제출(latest)로 이어 간다 — 채점 중이면 다시 조회, 끝났으면 그 결과
+// 단어시험 영역 사진 제출(#171 → #219 W-3)과 AI 채점 결과(#173) — 허브에서 고른 영역(주소 `…/word-test/b`)의
+// 책 쪽을 찍어 올린다. 스스로 채점(BE #124) 제출은 202 confirming으로 와서 다시 조회하지 않고 허브로 돌아간다
+// (#220에서 정답 표시 화면으로 바꾼다). AI 채점 제출은 지금처럼 채점을 기다려 결과(ResultView)를 보인다.
+// 화면은 서버 status 하나로 가른다(StatusView). 다시 들어오면 그 영역의 최근 제출(latest)로 이어 간다
 
 export function SubmitPage() {
-  const code = useParams().code ?? ''
+  const params = useParams()
+  const code = params.code ?? ''
+  const section = sectionFromPath(params.section)
+  // 모르는 영역 글자는 허브로(주소를 손으로 고친 경우)
+  if (section === null) return <Navigate to={wordTestHubPath(code)} replace />
   return (
     <StudentLayout levelCode={lessonLevelCode(code)}>
       <div className={styles.screen}>
-        <Head code={code} />
-        <SubmitBody key={code} code={code} section={SECTION_SPELLING} />
+        <Head code={code} title={COPY.submitTitle(SECTION_LABEL[section])} />
+        <SubmitBody key={`${code}:${section}`} code={code} section={section} />
       </div>
     </StudentLayout>
   )
 }
 
 // 머리 줄: 뒤로 + 제목 + 회차 코드(S-06 머리와 같은 모양, 탭 바 없음)
-function Head({ code }: { code: string }) {
+function Head({ code, title }: { code: string; title: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   // 앱 안에서 왔으면 한 칸 뒤로, 주소로 바로 열었으면 홈(진입 자리)으로
@@ -65,7 +69,7 @@ function Head({ code }: { code: string }) {
         <ChevronLeft size={24} strokeWidth={2} aria-hidden />
       </button>
       <div className={styles.headText}>
-        <h1 className={styles.title}>{COPY.title}</h1>
+        <h1 className={styles.title}>{title}</h1>
         <p className={styles.sub}>{code}</p>
       </div>
     </header>
@@ -76,6 +80,7 @@ type Sent = { id: number; status: WordTestStatus }
 
 function SubmitBody({ code, section }: { code: string; section: WordTestSection }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const latest = useQuery(latestQuery(code, section))
   // 이 화면에서 방금 낸 제출. 있으면 latest보다 먼저
   const [sent, setSent] = useState<Sent | null>(null)
@@ -119,6 +124,16 @@ function SubmitBody({ code, section }: { code: string; section: WordTestSection 
             queryKey: latestQuery(code, section).queryKey,
             refetchType: 'none',
           })
+          // 허브의 영역 상태가 바뀌었다 — 허브로 돌아가면 다시 받는다
+          void queryClient.invalidateQueries({
+            queryKey: hubQuery(code).queryKey,
+            refetchType: 'none',
+          })
+          // 스스로 채점 제출: 다시 조회하지 않는다(BE #124). #220 전까지는 허브로(거기서 "정답 보고 표시하기")
+          if (result.status === 'confirming') {
+            void navigate(wordTestHubPath(code), { replace: true })
+            return
+          }
           setSent(result)
           setRetaking(false)
         }}
@@ -313,7 +328,7 @@ function CaptureView({
         {photo === null ? (
           <Card className={styles.guide} aria-label="찍는 방법">
             <ol className={styles.guideList}>
-              {COPY.guide.map((line, i) => (
+              {COPY.guide(section).map((line, i) => (
                 <li key={line} className={styles.guideItem}>
                   <NumberCircle state="open" size={28} fontSize={14}>
                     {i + 1}
@@ -331,20 +346,28 @@ function CaptureView({
       <p className={styles.error} role="alert">
         {error}
       </p>
+      {/* 사진 용도 안내(W-3 S3) — 고르기 전·뒤 같은 자리 */}
+      <p className={styles.photoUse}>{COPY.photoUse}</p>
       <div className={styles.actions}>
         {photo === null ? (
           <Button block onClick={openCamera} aria-disabled={busy || undefined}>
             {COPY.take}
           </Button>
         ) : (
-          <div className={styles.pair}>
-            <Button variant="secondary" onClick={openCamera} aria-disabled={busy || undefined}>
-              {COPY.retake}
-            </Button>
-            <Button onClick={submit} aria-disabled={busy || undefined}>
+          // 주 버튼 위, 다시 찍기 아래로 쌓는다(W-3 S4 — "올리고 정답 보기"가 반쪽 폭에서 두 줄이 됨)
+          <>
+            <Button block onClick={submit} aria-disabled={busy || undefined}>
               {COPY.send}
             </Button>
-          </div>
+            <Button
+              variant="secondary"
+              block
+              onClick={openCamera}
+              aria-disabled={busy || undefined}
+            >
+              {COPY.retake}
+            </Button>
+          </>
         )}
       </div>
     </>
