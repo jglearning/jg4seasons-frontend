@@ -2,16 +2,22 @@ import { setupWorker } from 'msw/browser'
 import { handlers } from './handlers'
 import { applyMockLevel } from './mockLevel'
 import { applyMockSession } from './mockSession'
-import { seedWordTestSubmission } from './wordTestData'
+import { seedSelfSubmission, seedWordTestSubmission } from './wordTestData'
 
 // dev:mock 주소 스위치: ?level=(학생 레벨) · ?as=(로그인한 역할로 시작)
 applyMockLevel()
 applyMockSession()
 
-// 단어시험 목록(#185)에 결과·채점 중이 보이게 예시 제출 — 1강 채점 결과, 3강 채점 중(블랙은 K 코드)
+// 단어시험 허브(#219)가 상태별로 보이게 예시 제출(블랙은 K 코드):
+// 1강 네 영역 표시 끝 · 3강 B는 AI 채점 중 · 5강(오늘) A 표시 끝 + B 표시 대기(D는 문항 없음)
 for (const prefix of ['L2-B1', 'K-B1']) {
-  seedWordTestSubmission(`${prefix}-01`, 'graded')
+  seedSelfSubmission(`${prefix}-01`, 'A', [3, 8])
+  seedSelfSubmission(`${prefix}-01`, 'B', [7, 14, 21, 28])
+  seedSelfSubmission(`${prefix}-01`, 'C', [5])
+  seedSelfSubmission(`${prefix}-01`, 'D', [2, 9])
   seedWordTestSubmission(`${prefix}-03`, 'grading')
+  seedSelfSubmission(`${prefix}-05`, 'A', [3, 8, 12, 20])
+  seedSelfSubmission(`${prefix}-05`, 'B')
 }
 
 export const worker = setupWorker(...handlers)

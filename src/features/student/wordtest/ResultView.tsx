@@ -6,6 +6,7 @@ import { Card } from '../../../shared/ui/Card'
 import { NumberCircle, type NumberCircleState } from '../../../shared/ui/NumberCircle'
 import { ProgressBar } from '../../../shared/ui/ProgressBar'
 import { wordsPath } from '../../../shared/wordsPath'
+import { SECTION_LABEL } from '../../../shared/wordTestHub'
 import type { WordTestItem, WordTestResult, WordTestSubmission } from './wordTestApi'
 import styles from './WordTest.module.css'
 import { COPY } from './wordTestCopy'
@@ -73,14 +74,14 @@ export function ResultView({
     <>
       <div className={styles.content}>
         <Card className={styles.score}>
-          <p className={styles.scoreLabel}>{COPY.scoreLabel}</p>
+          <p className={styles.scoreLabel}>{SECTION_LABEL[submission.section]}</p>
           <p className={styles.scoreValue}>
             {submission.score} / {submission.total}
           </p>
           <ProgressBar
             value={submission.score}
             max={submission.total}
-            label={`${COPY.scoreLabel} 점수`}
+            label={`${SECTION_LABEL[submission.section]} 점수`}
           />
           {unclearCount > 0 && <p className={styles.scoreNote}>{COPY.unclearNote(unclearCount)}</p>}
         </Card>

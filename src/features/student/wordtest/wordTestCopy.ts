@@ -1,16 +1,32 @@
-// 단어시험(제출·결과 화면, 홈 진입 줄)의 문구와 시간(#171·#173). 화면 파일은 컴포넌트만 내보낸다(fast refresh)
+import type { WordTestHubState, WordTestSection } from '../../../shared/wordTestHub'
 
-/** 채점 상태 조회 간격 */
+// 단어시험(목록·허브·제출·결과 화면)의 문구와 시간(#171·#173·#185·#219). 화면 파일은 컴포넌트만 내보낸다(fast refresh)
+
+/** 채점 상태 조회 간격(AI 채점 제출) */
 export const POLL_MS = 2000
 /** 이만큼 지나도 채점 중이면 안내 문구를 바꾼다 */
 export const SLOW_MS = 60_000
 
+/** 영역별 촬영 안내 첫 줄(W-3 S2) — 둘째·셋째 줄은 영역 공통 */
+const GUIDE_FIRST: Record<WordTestSection, string> = {
+  A: '책의 A 뜻 쓰기 쪽을 찍어요',
+  B: '책의 B 철자 쓰기 쪽을 찍어요',
+  C: '책의 C 짧은 글 쪽을 찍어요',
+  D: '책의 D 관련어 쪽을 찍어요',
+}
+
 export const COPY = {
-  title: '철자 쓰기 제출',
-  guide: ['책의 B 철자 쓰기 쪽을 찍어요', '쪽 전체가 보이게 찍어요', '밝은 곳에서 찍어요'],
+  // 제출(W-3)
+  submitTitle: (label: string) => `${label} 사진 올리기`,
+  guide: (section: WordTestSection) => [
+    GUIDE_FIRST[section],
+    '책을 눌러 펴고 위에서 찍어요',
+    '한 쪽만 나오게 찍어요',
+  ],
+  photoUse: '올린 사진은 AI 채점 기능을 준비하는 데 쓰여요',
   take: '답안지 찍기',
   retake: '다시 찍기',
-  send: '채점 받기',
+  send: '올리고 정답 보기',
   sendFailed: '올리지 못했어요. 다시 해 봐요',
   badImage: '사진을 쓸 수 없어요. 다시 찍어 봐요',
   dailyLimit: '오늘은 세 번 다 올렸어요',
@@ -21,9 +37,8 @@ export const COPY = {
   heldDetail: '나중에 다시 와서 결과를 봐요',
   failed: '채점하지 못했어요',
   failedDetail: '잠시 뒤에 다시 해 봐요',
-  scoreLabel: '철자 쓰기',
   home: '홈으로',
-  // 결과(#173)
+  // 결과(#173, AI 채점 제출)
   unclearNote: (n: number) => `잘 안 보인 글자 ${n}개는 선생님이 확인해요`,
   allCorrect: '모두 맞았어요',
   mine: '내가 쓴 것',
@@ -34,22 +49,29 @@ export const COPY = {
   reviewWords: '틀린 단어 다시 보기',
   retry: '다시 풀고 올리기',
   footnote: '시험 삼아 여는 기능이에요. 채점이 틀리면 선생님께 말해요',
-  // 홈 진입 줄(#173) — 최근 제출이 없을 때의 보조 글
-  entryNew: '책을 찍어 올리면 채점해 줘요',
-  // 단어시험 목록(#185, 하단 탭 "시험")
+  // 회차 허브(W-2, #219)
+  hubTitle: '단어시험',
+  hubProgress: (total: number, done: number) => `${total}영역 중 ${done}영역 완료`,
+  hubAllDone: '이 회차 단어시험을 다 했어요',
+  hubEmpty: '이 회차에는 단어시험이 없어요',
+  hubTake: '사진 찍기',
+  hubMark: '정답 보고 표시하기',
+  hubState: {
+    not_started: '아직 안 냈어요',
+    awaiting_mark: '사진 냈어요 · 표시 전',
+    done: '표시 끝',
+    grading: '채점 중',
+    retake: '다시 찍어 주세요',
+    unavailable: '',
+  } satisfies Record<WordTestHubState, string>,
+  // 단어시험 목록(W-1, 하단 탭 "시험")
   tab: '시험',
   listTitle: '단어시험',
   listCount: (n: number) => `시험지 ${n}회차`,
   today: '오늘',
-  featuredNew: '아직 안 냈어요',
+  takeTest: '시험 보기',
   openResult: '결과 보기',
-  // 도장판 동그라미 아래 짧은 글(12px) — 점수는 "44/48"
-  stampNew: '아직',
-  stampGrading: '채점 중',
-  stampFailed: '다시',
-  stampHeld: '확인 중',
   stampNone: '시험 없음',
   listEmpty: '아직 올릴 시험이 없어요',
   listEmptySub: '선생님이 시험지를 준비하면 여기에 생겨요',
-  listLoading: '불러오는 중이에요',
 } as const

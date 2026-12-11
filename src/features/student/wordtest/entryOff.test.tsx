@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../../app/routes'
 import { resetAdminMock } from '../../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../../mocks/handlers'
+import { LESSON_MOCK } from '../../../mocks/lessonData'
 import { server } from '../../../mocks/node'
 import { resetTeacherMock, TEACHER_MOCK } from '../../../mocks/teacherData'
 import { resetWordTestMock } from '../../../mocks/wordTestData'
@@ -43,7 +44,7 @@ describe('단어시험 진입점 꺼짐(#191)', () => {
     // 홈 내용(오늘 단어 상자)이 그려질 때까지 — 진입 줄은 이 상자 아래 자리
     await screen.findByText('오늘 단어')
 
-    expect(screen.queryByRole('link', { name: /철자 쓰기 제출/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^단어시험/ })).not.toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation')).getAllByRole('link')
     // 회차 탭은 밀린 수 배지 글자가 붙는다("2회차") — 탭 이름으로 본다
     expect(tabs).toHaveLength(3)
@@ -51,6 +52,18 @@ describe('단어시험 진입점 꺼짐(#191)', () => {
     expect(tabs[1]).toHaveTextContent(/회차$/)
     expect(tabs[2]).toHaveTextContent(/^단어$/)
     expect(screen.queryByRole('link', { name: '시험' })).not.toBeInTheDocument()
+    expect(wordTestCalls).toEqual([])
+  })
+
+  it('학생 회차 화면(S-05): 단어시험 진입 줄이 없고 단어시험 조회 없음(#219)', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    setMockSession('student')
+    renderRoutes(routes, { initialEntries: [`/lessons/${LESSON_MOCK.code}`] })
+    // 본문(지문 탭)이 그려질 때까지 — 진입 줄은 본문 아래 자리
+    expect(await screen.findByRole('region', { name: /^지문 \d+ 듣기$/ })).toBeInTheDocument()
+
+    expect(screen.queryByRole('link', { name: /^단어시험/ })).not.toBeInTheDocument()
     expect(wordTestCalls).toEqual([])
   })
 

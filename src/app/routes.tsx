@@ -24,6 +24,7 @@ import { AcademyNewPage } from '../features/system/AcademyNewPage'
 import { AcademyPage } from '../features/system/AcademyPage'
 import { TalkStudentsPage } from '../features/system/TalkStudentsPage'
 import { CardsRedirect, WordsPage } from '../features/words/WordsPage'
+import { HubPage as WordTestHubPage } from '../features/student/wordtest/HubPage'
 import { SubmitPage as WordTestSubmitPage } from '../features/student/wordtest/SubmitPage'
 import { WordTestsPage } from '../features/student/wordtest/WordTestsPage'
 import { TalkPage } from '../features/student/talk/TalkPage'
@@ -56,7 +57,8 @@ export const routes: RouteObject[] = [
           { path: '/lessons/:code', element: <LessonPage /> },
           { path: '/lessons/:code/words', element: <WordsPage /> },
           { path: '/lessons/:code/cards', element: <CardsRedirect /> },
-          { path: '/lessons/:code/word-test', element: <WordTestSubmitPage /> },
+          { path: '/lessons/:code/word-test', element: <WordTestHubPage /> },
+          { path: '/lessons/:code/word-test/:section', element: <WordTestSubmitPage /> },
           { path: '/word-tests', element: <WordTestsPage /> },
           { path: '/talk', element: <TalkPage /> },
         ],
