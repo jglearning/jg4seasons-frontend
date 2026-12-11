@@ -440,7 +440,8 @@
   min-width: 36px;
   height: 26px;
   font-size: 13px;
-  font-weight: 700;
+  /* 표 안 링크 굵기(Table .table a 500)와 같게 — 범례 견본도 칸과 같은 굵기 */
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-underline-offset: 3px;
 }
