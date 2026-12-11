@@ -16,14 +16,14 @@ export type TeacherWordTestSection = TeacherWordTestDetail['section']
 export type TeacherWordTestStatus = TeacherWordTestDetail['status']
 export type TeacherWordTestResult = TeacherWordTestItem['result']
 
-/** 이번에 만드는 영역(B 철자 쓰기) */
-export const SECTION_SPELLING: TeacherWordTestSection = 'B'
+export type TeacherGradingMode = TeacherWordTestDetail['gradingMode']
 
-// 쿼리 키는 숫자 id와 회차 코드(교재 회차 식별자 — 개인 정보 아님)만
+// 쿼리 키는 숫자 id와 회차 코드(교재 회차 식별자 — 개인 정보 아님)만.
+// 목록은 영역 하나씩(#221 — T-05 묶음이 A~D를 각각 부른다, 문항 없는 영역은 404 NOT_FOUND)
 export function classWordTestsQuery(
   classId: number,
   lessonCode: string,
-  section: TeacherWordTestSection = SECTION_SPELLING,
+  section: TeacherWordTestSection,
 ) {
   return queryOptions({
     queryKey: ['teacher', 'classes', classId, 'wordTests', lessonCode, section],

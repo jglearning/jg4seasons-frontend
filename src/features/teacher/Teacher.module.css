@@ -406,6 +406,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* T-05 단어시험 제목 옆 "D 관련어: 이 회차 문항 없음"(#221) */
+.wordTestMissing {
+  margin-left: var(--space-2);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* 표 아래 안내 한 줄 */
+.wordTestNote {
+  margin-top: var(--space-2);
+  font-size: 13px;
+}
+
+/* 알약을 감싼 링크 — 밑줄 없이 알약만, 링크 상자(누르는 곳·포커스 링)를 알약 크기에 맞춘다 */
+.pillLink {
+  display: inline-flex;
+  vertical-align: middle;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+/* 제출 상세 머리 아래 "학생이 표시를 n번 고침" */
+.wordTestMarkNote {
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* 1280: photo left, items right. Narrow (768): stacked */
 .wordTestDetail {
   display: grid;

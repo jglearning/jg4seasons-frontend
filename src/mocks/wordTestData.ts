@@ -76,6 +76,7 @@ const dailyCount = new Map<string, number>()
 
 export function resetWordTestMock() {
   Object.assign(WORD_TEST_MOCK, DEFAULTS)
+  TEACHER_WORD_TEST_MOCK.gradingMode = 'self'
   nextId = 318
   submissions.clear()
   byClientId.clear()
@@ -521,39 +522,86 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
   ]
 }
 
-// ── 교사 조회(#175) — D-5 반 결과 목록, D-6 제출 상세 ──
-// 반 학생마다 결과를 섞는다(재원 학생 id 순 i % 5): 0 완료 · 1 완료(사진 지워짐) · 2 채점 중 · 3 실패 · 4 미제출.
-// 제출 id = 9000 + 학생 id. 학생 제출 목(위)과는 따로 — 교사 화면 확인용 고정 데이터
+// ── 교사 조회(#175, 영역별·스스로 채점 #221) — D-5 반 결과 목록(영역 하나씩), D-6 제출 상세 ──
+// 제출 id = 9000 + 학생 id × 10 + 영역 순서(A 0 · B 1 · C 2 · D 3). 학생 제출 목(위)과는 따로 — 교사 화면 확인용 고정 데이터.
+// 문항 없는 영역(missingSections — L2-B1-05의 D)·시험지 없는 회차는 404 NOT_FOUND.
+// 채점 방식(gradingMode, 기본 self)에 따라 학생마다 결과를 섞는다(재원 학생 id 순 i):
+// - self: (i + 영역 순서) % 5 — 0 표시 끝 · 1 표시 끝(2번 고침) · 2 표시 대기 · 3 표시 끝(사진 지워짐) · 4 미제출
+// - ai: B 영역만(A·C·D는 404) i % 5 — 0 완료 · 1 완료(사진 지워짐) · 2 채점 중 · 3 실패 · 4 미제출
 
 export const TEACHER_WORD_TEST_MOCK = {
   idBase: 9000,
   /** 이 회차로 부르면 404 FEATURE_DISABLED(기능 꺼짐 확인용) */
   disabledLessonCode: 'L2-B1-01',
   image: '/mock-image/answer-sheet.svg',
-} as const
+  /** 교사 목 채점 방식 — 테스트가 바꾸고 resetWordTestMock이 self로 되돌린다 */
+  gradingMode: 'self' as 'self' | 'ai',
+  /** 스스로 채점 표시 끝 제출의 틀린 번호(문항 수를 넘는 번호는 뺀다) */
+  wrongNos: [7, 14, 21, 28] as readonly number[],
+}
 
-type TeacherKind = 'graded' | 'gradedNoImage' | 'grading' | 'failed' | 'none'
-const TEACHER_KINDS: TeacherKind[] = ['graded', 'gradedNoImage', 'grading', 'failed', 'none']
+/** 교사 목 제출 id — 학생 id와 영역으로 */
+export function teacherSubmissionId(studentId: number, section: WordTestSection): number {
+  return TEACHER_WORD_TEST_MOCK.idBase + studentId * 10 + SECTIONS.indexOf(section)
+}
 
-function teacherSubmission(studentIndex: number, studentId: number, lessonCode: string) {
-  const kind = TEACHER_KINDS[studentIndex % TEACHER_KINDS.length]
+type AiKind = 'graded' | 'gradedNoImage' | 'grading' | 'failed' | 'none'
+const AI_KINDS: AiKind[] = ['graded', 'gradedNoImage', 'grading', 'failed', 'none']
+type SelfKind = 'marked' | 'markedEdited' | 'confirming' | 'markedNoImage' | 'none'
+const SELF_KINDS: SelfKind[] = ['marked', 'markedEdited', 'confirming', 'markedNoImage', 'none']
+
+/** 그 영역을 교사 목에서 부를 수 있나 — 없으면 404 NOT_FOUND */
+function teacherHasSection(lessonCode: string, section: WordTestSection): boolean {
+  if (TEACHER_WORD_TEST_MOCK.gradingMode === 'ai' && section !== 'B') return false
+  return hasItems(lessonCode, section)
+}
+
+function teacherSubmission(
+  studentIndex: number,
+  studentId: number,
+  lessonCode: string,
+  section: WordTestSection,
+) {
+  const mode = TEACHER_WORD_TEST_MOCK.gradingMode
+  const minute = String(10 + (studentIndex % 40)).padStart(2, '0')
+  const base = {
+    id: teacherSubmissionId(studentId, section),
+    lessonCode,
+    section,
+    attemptNo: 1 + (studentIndex % 2),
+    gradingMode: mode,
+    submittedAt: `2026-12-19T10:${minute}:12Z`,
+  }
+  if (mode === 'self') {
+    const kind = SELF_KINDS[(studentIndex + SECTIONS.indexOf(section)) % SELF_KINDS.length]
+    if (kind === 'none') return null
+    const total = mockItemTotal(lessonCode, section)
+    const marked = kind !== 'confirming'
+    const wrongNos = TEACHER_WORD_TEST_MOCK.wrongNos.filter((no) => no <= total)
+    return {
+      ...base,
+      status: marked ? ('graded' as const) : ('confirming' as const),
+      score: marked ? total - wrongNos.length : null,
+      total,
+      gradedAt: marked ? `2026-12-19T10:${minute}:40Z` : null,
+      items: marked ? selfItems(section, total, wrongNos) : undefined,
+      markEditCount: !marked ? null : kind === 'markedEdited' ? 2 : 0,
+      imageUrl: kind === 'markedNoImage' ? null : TEACHER_WORD_TEST_MOCK.image,
+    }
+  }
+  const kind = AI_KINDS[studentIndex % AI_KINDS.length]
   if (kind === 'none') return null
   const total = mockItemTotal(lessonCode)
   const items = buildItems(total)
   const graded = kind === 'graded' || kind === 'gradedNoImage'
-  const status = graded ? ('graded' as const) : kind
-  const minute = String(10 + (studentIndex % 40)).padStart(2, '0')
   return {
-    id: TEACHER_WORD_TEST_MOCK.idBase + studentId,
-    lessonCode,
-    section: 'B' as const,
-    attemptNo: 1 + (studentIndex % 2),
-    status,
+    ...base,
+    status: graded ? ('graded' as const) : kind,
     score: graded ? items.filter((item) => item.result === 'correct').length : null,
     total,
-    submittedAt: `2026-12-19T10:${minute}:12Z`,
     gradedAt: graded ? `2026-12-19T10:${minute}:21Z` : null,
     items: graded ? items : undefined,
+    markEditCount: null,
     imageUrl: kind === 'gradedNoImage' ? null : TEACHER_WORD_TEST_MOCK.image,
   }
 }
@@ -591,11 +639,14 @@ export function wordTestTeacherHandlers({ problem, currentUser }: Helpers): AnyH
       const lessonCode = url.searchParams.get('lessonCode') ?? ''
       if (lessonCode === TEACHER_WORD_TEST_MOCK.disabledLessonCode)
         return problem(request, 404, 'FEATURE_DISABLED', '이 학원은 단어시험을 쓰지 않습니다')
+      const section = url.searchParams.get('section')
+      if (!isSection(section) || !teacherHasSection(lessonCode, section))
+        return problem(request, 404, 'NOT_FOUND', '시험지를 찾을 수 없습니다')
       const students = mockActiveStudents(Number(params.classId))
       return HttpResponse.json({
         lessonCode,
         students: students.map((student, i) => {
-          const s = teacherSubmission(i, student.id, lessonCode)
+          const s = teacherSubmission(i, student.id, lessonCode, section)
           return {
             studentId: student.id,
             name: student.name,
@@ -605,6 +656,7 @@ export function wordTestTeacherHandlers({ problem, currentUser }: Helpers): AnyH
                 : {
                     id: s.id,
                     status: s.status,
+                    gradingMode: s.gradingMode,
                     score: s.score,
                     total: s.total,
                     attemptNo: s.attemptNo,
@@ -620,12 +672,15 @@ export function wordTestTeacherHandlers({ problem, currentUser }: Helpers): AnyH
       await delay()
       const denied = staffOnly(request)
       if (denied) return denied
-      const studentId = Number(params.id) - TEACHER_WORD_TEST_MOCK.idBase
-      const student = mockStudent(studentId)
-      if (student === undefined)
+      // 제출 id에서 학생·영역을 되찾는다(teacherSubmissionId). 회차는 dev 확인용 L2-B1-05 고정
+      const rest10 = Number(params.id) - TEACHER_WORD_TEST_MOCK.idBase
+      const studentId = Math.floor(rest10 / 10)
+      const section = SECTIONS[rest10 % 10]
+      const student = rest10 > 0 ? mockStudent(studentId) : undefined
+      if (student === undefined || section === undefined || !teacherHasSection('L2-B1-05', section))
         return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없습니다')
       const index = mockActiveStudents(student.classId).findIndex((s) => s.id === studentId)
-      const s = teacherSubmission(index, studentId, 'L2-B1-05')
+      const s = teacherSubmission(index, studentId, 'L2-B1-05', section)
       if (s === null) return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없습니다')
       const { items, ...rest } = s
       return HttpResponse.json({

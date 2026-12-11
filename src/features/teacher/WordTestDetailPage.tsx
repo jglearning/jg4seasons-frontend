@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { levelProps } from '../../shared/level'
+import { SECTION_LABEL } from '../../shared/wordTestHub'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { StatusPill } from '../../shared/ui/StatusPill'
 import { Table, type Column } from '../../shared/ui/Table'
@@ -12,7 +13,7 @@ import {
   type TeacherWordTestDetail,
   type TeacherWordTestItem,
 } from './wordTestApi'
-import { resultLook, statusLook } from './wordTestFormat'
+import { resultLook, SELF_GRADED, statusLook } from './wordTestFormat'
 
 // 단어시험 제출 상세(#175, 1단계 시연용) — 왼쪽 답안지 사진(눌러서 새 탭으로 크게), 오른쪽 문항별 정답·읽은 글자·결과.
 // 조회만(정정·검토 없음). 점수·결과는 서버 값 그대로. 문항 순서는 서버 순서(번호순) — 사진과 번호로 맞춰 본다.
@@ -44,16 +45,27 @@ export function WordTestDetailPage() {
 }
 
 function DetailBody({ data }: { data: TeacherWordTestDetail }) {
-  const look = statusLook(data.status)
+  const self = data.gradingMode === 'self'
+  const graded = data.status === 'graded' && data.score !== null
+  // 스스로 채점 결과는 "완료" 대신 "스스로 채점"(#221). 표시 전·AI 채점은 상태 그대로
+  const look = self && graded ? SELF_GRADED : statusLook(data.status, data.gradingMode)
+  const markNote = !self
+    ? null
+    : data.status === 'confirming'
+      ? '학생 표시 전'
+      : data.markEditCount !== null && data.markEditCount > 0
+        ? `학생이 표시를 ${data.markEditCount}번 고침`
+        : null
   return (
     <>
       <div className={styles.head}>
         <div>
           <h1 className={styles.title}>{data.student.name} 단어시험</h1>
           <p className={styles.sub}>
-            {data.lessonCode} · 철자 쓰기 · {data.attemptNo}회째 · {koreaTime(data.submittedAt)}{' '}
-            제출
+            {data.lessonCode} · {SECTION_LABEL[data.section]} · {data.attemptNo}회째 ·{' '}
+            {koreaTime(data.submittedAt)} 제출
           </p>
+          {markNote !== null && <p className={styles.wordTestMarkNote}>{markNote}</p>}
         </div>
         <div className={styles.wordTestScore}>
           <StatusPill status={look.status}>{look.text}</StatusPill>
@@ -95,6 +107,7 @@ function Photo({ data }: { data: TeacherWordTestDetail }) {
 }
 
 function Items({ data }: { data: TeacherWordTestDetail }) {
+  if (data.gradingMode === 'self') return <SelfItems data={data} />
   if (data.status !== 'graded' || data.score === null) {
     return <p className={styles.notice}>{NOT_GRADED[data.status] ?? NOT_GRADED.confirming}</p>
   }
@@ -141,6 +154,61 @@ function Items({ data }: { data: TeacherWordTestDetail }) {
         empty="문항이 없습니다"
       />
     </>
+  )
+}
+
+/** 문제 칸 머리 — A 문제는 영어 단어, B·D는 우리말 뜻·문제. C는 문제 글이 없어 칸을 뺀다(#221) */
+const PROMPT_HEADER: Partial<Record<TeacherWordTestDetail['section'], string>> = {
+  A: '단어',
+  B: '뜻',
+  D: '문제',
+}
+
+// 스스로 채점 제출(#221) — 번호 / 문제 / 정답 / 학생 표시. 문항은 graded일 때만 온다(표시 전이면 안내만).
+// 학생 표시는 서버 result 그대로(correct·wrong). 읽은 글자 칸·확인 필요 안내는 없다
+function SelfItems({ data }: { data: TeacherWordTestDetail }) {
+  if (data.status !== 'graded' || data.items === undefined) {
+    return (
+      <p className={styles.notice}>
+        {data.status === 'confirming'
+          ? '학생이 아직 틀린 번호를 표시하지 않았습니다.'
+          : (NOT_GRADED[data.status] ?? NOT_GRADED.confirming)}
+      </p>
+    )
+  }
+  // A는 정답이 우리말, 나머지는 영어
+  const answerLang = data.section === 'A' ? undefined : 'en'
+  const promptLang = data.section === 'A' ? 'en' : undefined
+  const promptHeader = PROMPT_HEADER[data.section]
+  const columns: Column<TeacherWordTestItem>[] = [
+    { key: 'no', header: '번호', numeric: true, cell: (r) => r.no },
+    ...(promptHeader === undefined
+      ? []
+      : [
+          {
+            key: 'prompt',
+            header: promptHeader,
+            cell: (r: TeacherWordTestItem) => <span lang={promptLang}>{r.prompt}</span>,
+          },
+        ]),
+    { key: 'answer', header: '정답', cell: (r) => <span lang={answerLang}>{r.answer}</span> },
+    {
+      key: 'mark',
+      header: '학생 표시',
+      cell: (r) => {
+        const look = resultLook(r.result)
+        return <StatusPill status={look.status}>{look.text}</StatusPill>
+      },
+    },
+  ]
+  return (
+    <Table
+      caption="문항별 정답과 학생 표시"
+      columns={columns}
+      rows={data.items}
+      rowKey={(r) => r.no}
+      empty="문항이 없습니다"
+    />
   )
 }
 
