@@ -151,6 +151,33 @@ describe('O-05 단어시험 설정', () => {
     expect(screen.getByText('JEY 어학원 · 꺼짐')).toBeInTheDocument()
   })
 
+  it('학원 전체(classIds null)에서 끄면 빈 반 목록을 보낸다(PUT은 null 불가)', async () => {
+    const user = await open(2)
+    await user.click(enable())
+    await user.click(save())
+    expect(await screen.findByText('저장했습니다')).toBeInTheDocument()
+    expect(puts).toEqual([{ enabled: false, grading: 'ai', classIds: [] }])
+    expect(screen.getByText('한빛 영어학원 · 꺼짐')).toBeInTheDocument()
+  })
+
+  it('끌 때도 운영 중인 반만 보낸다 — 목록에 없는 반(다른 학원)·종강 반은 빠진다', async () => {
+    const current: WordTestSettings = {
+      enabled: true,
+      grading: 'self',
+      classIds: [12, 14, 99],
+      classes: [
+        { id: 12, name: '그린 B', status: 'active', studentCount: 3 },
+        { id: 14, name: '그린 가을반', status: 'finished', studentCount: 0 },
+      ],
+    }
+    server.use(http.get(SETTINGS, () => HttpResponse.json(current)))
+    const user = await open()
+    await user.click(enable())
+    await user.click(save())
+    expect(await screen.findByText('저장했습니다')).toBeInTheDocument()
+    expect(puts).toEqual([{ enabled: false, grading: 'self', classIds: [12] }])
+  })
+
   it('학원 전체(classIds null)면 안내하고 반 고르기부터 — 고르면 그 반만 보낸다', async () => {
     const user = await open(2)
     expect(

@@ -18,9 +18,9 @@ import { classStatusLabel, WORD_TEST_COPY, wordTestSummary } from './systemCopy'
 import styles from './System.module.css'
 
 // O-05 학원 단어시험 설정(#231) — 켜기·채점 방식·쓰는 반을 PUT 한 번으로. 확인 창 없음.
-// 꺼짐이면 방식·반을 잠그고 서버의 지난 값을 그대로 보낸다(다시 켜면 그 설정이 남는다).
-// 반은 운영 중인 반만 고르고, 순서는 서버 그대로. classIds null(학원 전체 — SQL로 넣은 값)은 안내만 하고
-// 저장하려면 반을 고르게 한다. 저장 뒤에는 응답으로 다시 그린다
+// 꺼짐이면 방식·반을 잠그고 서버의 지난 방식과 그중 운영 중인 반을 보낸다(다시 켜면 그 설정이 남는다).
+// 반은 운영 중인 반만 고르고, 순서는 서버 그대로. classIds null(학원 전체 — 예전 설정)은 안내만 하고
+// 켜 둔 채 저장하려면 반을 고르게 한다(끄면 빈 목록). 저장 뒤에는 응답으로 다시 그린다
 const GRADING_OPTIONS: RadioOption<WordTestGrading>[] = [
   { value: 'self', label: '스스로 채점', description: '학생이 정답을 보고 틀린 번호를 표시합니다' },
   { value: 'ai', label: 'AI 채점', description: '올린 사진을 AI가 읽어 채점합니다' },
@@ -116,9 +116,9 @@ function WordTestForm({
       firstClassBox()?.focus()
       return
     }
-    const body = enabled
-      ? { enabled: true, grading, classIds: selected }
-      : { enabled: false, grading: settings.grading, classIds: settings.classIds }
+    // 꺼짐이면 selected는 끌 때 되돌린 서버 값의 운영 중인 반이다 — 서버 classIds를 그대로 보내지 않는다
+    // (null은 PUT 400, 다른 학원 반 id가 섞여 있으면 404 — BE #143)
+    const body = { enabled, grading: enabled ? grading : settings.grading, classIds: selected }
     // 값을 안 바꾸고 다시 저장할 때 지난 "저장했습니다"가 이번 결과처럼 남지 않게
     setSaved(false)
     const result = await submit.run(() => setWordTestSettings(id, body))
