@@ -103,7 +103,7 @@ const INITIAL_TALK: Record<number, TalkStudent[]> = {
   2: [],
 }
 
-// O-05 학원 단어시험 설정(#231) — 백엔드 요청서(12/12) 꼴. 반은 서버 순서 그대로, 운영 중인 반만 고를 수 있다.
+// O-05 학원 단어시험 설정(#231, BE #143). 반은 id 순.
 // 1: 켜짐·스스로 채점·반 2개, 2: 학원 전체(classIds null — SQL로 넣은 값), 새로 만든 학원은 꺼짐
 const INITIAL_WORD_TEST: Record<number, WordTestSettings> = {
   1: {
@@ -294,7 +294,9 @@ export function systemHandlers({ problem, readJson, currentUser }: Helpers): Any
       return HttpResponse.json<WordTestSettings>(settings)
     }),
 
-    // O-05 저장 — 켜짐이면 반 1개 이상(빈 배열·null 거부), 반은 그 학원의 운영 중인 반만. 응답은 저장 뒤 설정
+    // O-05 저장(BE #143 SystemWordTestService.set과 같은 순서) — classIds는 null 불가.
+    // 켜면서 빈 목록 400 → 그 학원 반이 아닌 id 404 → 지금 목록에 없던 반을 새로 넣는데 운영 중이 아니면 400.
+    // 이미 든 종강 반은 남겨도 된다. 응답은 저장 뒤 설정(classIds 오름차순)
     http.put('*/api/v1/system/academies/:id/word-test', async ({ request, params }) => {
       await delay()
       const denied = systemOnly(request)
@@ -302,26 +304,31 @@ export function systemHandlers({ problem, readJson, currentUser }: Helpers): Any
       const settings = wordTest[Number(params.id)]
       if (!settings) return problem(request, 404, 'NOT_FOUND', '학원을 찾을 수 없습니다')
       const { enabled, grading, classIds } = await readJson(request)
-      const ids = Array.isArray(classIds) ? classIds : null
       if (
         typeof enabled !== 'boolean' ||
         (grading !== 'self' && grading !== 'ai') ||
-        (classIds !== null && (ids === null || ids.some((v) => !Number.isInteger(v))))
+        !Array.isArray(classIds) ||
+        classIds.some((v) => !Number.isInteger(v) || (v as number) <= 0)
       )
         return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
-      if (enabled && (ids === null || ids.length === 0)) {
-        return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요', {
-          errors: [{ field: 'classIds', message: '반을 하나 이상 고르세요' }],
+      const ids = [...new Set(classIds as number[])].sort((a, b) => a - b)
+      const invalid = (message: string) =>
+        problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요', {
+          detail: message,
+          errors: [{ field: 'classIds', message }],
         })
+      if (enabled && ids.length === 0) return invalid('단어시험을 쓸 반을 하나 이상 골라 주세요')
+      const byId = new Map(settings.classes.map((c) => [c.id, c]))
+      if (ids.some((v) => !byId.has(v))) {
+        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
       }
-      if (ids?.some((v) => !settings.classes.some((c) => c.id === v && c.status === 'active'))) {
-        return problem(request, 400, 'VALIDATION', '고를 수 없는 반이 있습니다', {
-          detail: '이 학원의 운영 중인 반만 고를 수 있습니다',
-        })
+      const kept = settings.classIds ?? []
+      if (ids.some((v) => !kept.includes(v) && byId.get(v)?.status !== 'active')) {
+        return invalid('진행 중인 반만 새로 고를 수 있어요')
       }
       settings.enabled = enabled
       settings.grading = grading
-      settings.classIds = ids === null ? null : [...new Set(ids as number[])]
+      settings.classIds = ids
       return HttpResponse.json<WordTestSettings>(settings)
     }),
 
