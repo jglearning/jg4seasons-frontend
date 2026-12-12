@@ -252,6 +252,11 @@
   text-underline-offset: 3px;
 }
 
+/* 머리글 내용이 inline-flex라 링크 밑줄이 안쪽 글자까지 내려가지 않는다 — 학생 이름처럼 보이게 다시 준다(#237) */
+.headLink .sessionHead {
+  text-decoration: inherit;
+}
+
 .toolLinks {
   display: flex;
   gap: var(--space-2);
