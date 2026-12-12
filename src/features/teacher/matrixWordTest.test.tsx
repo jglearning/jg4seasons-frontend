@@ -9,7 +9,7 @@ import { server } from '../../mocks/node'
 import { resetTeacherMock, TEACHER_MOCK } from '../../mocks/teacherData'
 import { resetWordTestMock, teacherSubmissionId, WORD_TEST_MOCK } from '../../mocks/wordTestData'
 import { renderRoutes } from '../../test/render'
-import { classWordTestMatrixQuery } from './wordTestApi'
+import { classWordTestMatrixQuery, type WordTestMatrix } from './wordTestApi'
 
 // T-03 단어시험 탭(#229). 목 서버의 오늘은 12/19 — 겨울 그린 A반 Day 1~5 열림, 6부터 수업 전.
 // 목(B 영역, 학생 i): Day 2는 시험지 없음(hasTest false), Day 1은 AI 채점 제출(i+1)%5 — 완료·완료·채점 중·실패·안 냄,
@@ -42,6 +42,11 @@ afterEach(() => {
 })
 
 const students = () => mockActiveStudents(CLASS)
+const GREEN_A = {
+  id: CLASS,
+  name: '겨울 그린 A반',
+  level: { code: 'L2', nameKo: '그린', colorHex: '#1F7A4F' },
+}
 const renderAt = (path: string) => renderRoutes(routes, { initialEntries: [path] })
 const wordTable = (section = 'B 철자 쓰기') =>
   screen.findByRole('table', { name: `학생별 회차 단어시험 ${section} 결과` })
@@ -113,19 +118,16 @@ describe('T-03 단어시험 탭 — 전환', () => {
     expect(router.state.location.search).toBe('?section=C')
   })
 
-  it('서버가 summary를 주지 않으면 단어시험 칩 없이 지금 회차만', async () => {
+  it('summary가 null이면(지금 회차가 범위 밖·시험 없음) 단어시험 칩 없이 지금 회차만', async () => {
     server.use(
       http.get(WT, () =>
         HttpResponse.json({
-          class: {
-            id: CLASS,
-            name: '겨울 그린 A반',
-            level: { code: 'L2', nameKo: '그린', colorHex: '#1F7A4F' },
-          },
+          class: GREEN_A,
           sessions: [],
           students: [],
           cells: {},
-        }),
+          summary: null,
+        } satisfies WordTestMatrix),
       ),
     )
     renderAt(`${MATRIX}?view=wordTest`)
@@ -190,6 +192,56 @@ describe('T-03 단어시험 탭 — 칸', () => {
     expect(
       screen.queryByRole('link', { name: `${s0.name} Reading Day 2 B 철자 쓰기 시험 없음` }),
     ).toBeNull()
+  })
+
+  it('수업 전 회차(opened false)라도 제출이 있으면 제출을 보이고, 제출 없는 학생(빈 객체)은 수업 전', async () => {
+    // 날짜를 뒤로 민 회차 — 서버는 opened·hasTest와 상관없이 제출이 있으면 칸을 준다(`BE #141`)
+    server.use(
+      http.get(WT, () =>
+        HttpResponse.json({
+          class: GREEN_A,
+          sessions: [
+            {
+              seq: 6,
+              lesson: { code: 'L2-B1-06', number: 6, title: 'Reading Day 6' },
+              scheduledDate: '2026-12-22',
+              status: 'scheduled',
+              isCurrent: false,
+              opened: false,
+              hasTest: true,
+            },
+          ],
+          students: [
+            { id: 901, name: '가나', grade: null, school: null },
+            { id: 902, name: '다라', grade: null, school: null },
+          ],
+          cells: {
+            '901': {
+              'L2-B1-06': {
+                id: 7001,
+                status: 'graded',
+                gradingMode: 'self',
+                score: 40,
+                total: 48,
+                attemptNo: 1,
+                submittedAt: '2026-12-12T10:00:00+09:00',
+              },
+            },
+            '902': {},
+          },
+          summary: null,
+        } satisfies WordTestMatrix),
+      ),
+    )
+    renderAt(`${MATRIX}?view=wordTest`)
+    await wordTable()
+    expect(
+      screen.getByRole('link', { name: '가나 Reading Day 6 B 철자 쓰기 40/48' }),
+    ).toHaveAttribute('href', `/teacher/classes/${CLASS}/word-tests/7001`)
+    expect(cellOf('다라 Reading Day 6 B 철자 쓰기 수업 전')).toHaveAttribute(
+      'data-status',
+      'locked',
+    )
   })
 
   it('칸 → 제출 상세 → "← 반 단어시험 현황"이 같은 탭·영역·묶음으로', async () => {

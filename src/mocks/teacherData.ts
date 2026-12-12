@@ -436,8 +436,9 @@ export function teacherHandlers({
       })
     }),
 
-    // T-03 단어시험 탭(#229) — 백엔드에 요청한 꼴(12/12, 아직 계약 없음): 매트릭스와 같은 범위 규칙 +
-    // 회차 hasTest, 칸은 학생·회차·영역의 마지막 제출(없으면 키 없음), summary는 지금 회차의 낸 학생·표시 대기 수
+    // T-03 단어시험 탭(#229, `BE #141`): 매트릭스와 같은 범위 규칙 + 회차 hasTest. 칸은 학생·회차·영역의 마지막 제출
+    // (학생 키는 늘, 회차 키는 제출이 있을 때만). summary는 지금 회차의 낸 학생·표시 대기 수 — 지금 회차가 범위 밖이거나
+    // 그 회차에 이 영역 문항이 없으면 null
     http.get('*/api/v1/teacher/classes/:classId/word-tests/matrix', async ({ request, params }) => {
       await delay()
       const c = classFor(request, params.classId)
@@ -474,9 +475,9 @@ export function teacherHandlers({
             submittedAt: sub.submittedAt,
           }
         }
-        if (Object.keys(row).length > 0) cells[String(student.id)] = row
+        cells[String(student.id)] = row
       })
-      const current = sessions.find((s) => s.isCurrent)
+      const current = inRange.find((s) => s.isCurrent)
       const currentSubs =
         current !== undefined && teacherHasSection(current.lesson.code, section)
           ? students.map((st, i) => cellOf(i, st.id, current.lesson.code))
