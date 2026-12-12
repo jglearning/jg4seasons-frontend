@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { levelProps } from '../../shared/level'
 import { SECTION_LABEL } from '../../shared/wordTestHub'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
@@ -15,6 +15,7 @@ import {
   type TeacherWordTestItem,
 } from './wordTestApi'
 import { resultLook, SELF_GRADED, statusLook } from './wordTestFormat'
+import type { WordTestBackState } from './WordTestMatrix'
 
 // 단어시험 제출 상세(#175, 1단계 시연용) — 왼쪽 답안지 사진(눌러서 새 탭으로 크게), 오른쪽 문항별 정답·읽은 글자·결과.
 // 조회만(정정·검토 없음). 점수·결과는 서버 값 그대로. 문항 순서는 서버 순서(번호순) — 사진과 번호로 맞춰 본다.
@@ -33,19 +34,28 @@ export function WordTestDetailPage() {
   })
   const klass = classes.data?.items.find((c) => c.id === classId)
   const data = detail.data
+  const fromMatrix = matrixBack(useLocation().state, classId)
 
   return (
     <div {...levelProps(klass?.level.colorHex)}>
-      <Link
-        to={
-          data
-            ? `/teacher/classes/${classId}/lessons/${data.lessonCode}`
-            : `/teacher/classes/${classId}`
-        }
-        className={styles.back}
-      >
-        ← {data ? `${data.lessonCode} 회차 상세` : klass ? `${klass.name} 청취 현황` : '청취 현황'}
-      </Link>
+      {fromMatrix ? (
+        // T-03 단어시험 탭에서 왔으면 같은 탭·영역·묶음으로(#229)
+        <Link to={fromMatrix.to} className={styles.back}>
+          ← {`${klass?.name ?? fromMatrix.classTitle} 단어시험 현황`.trim()}
+        </Link>
+      ) : (
+        <Link
+          to={
+            data
+              ? `/teacher/classes/${classId}/lessons/${data.lessonCode}`
+              : `/teacher/classes/${classId}`
+          }
+          className={styles.back}
+        >
+          ←{' '}
+          {data ? `${data.lessonCode} 회차 상세` : klass ? `${klass.name} 청취 현황` : '청취 현황'}
+        </Link>
+      )}
       {data ? (
         <DetailBody
           data={data}
@@ -56,6 +66,16 @@ export function WordTestDetailPage() {
       )}
     </div>
   )
+}
+
+/** 링크 state(WordTestBackState)에서 돌아갈 곳 — 이 반의 매트릭스 주소일 때만 믿는다(다른 반·바깥 주소는 무시) */
+function matrixBack(
+  state: unknown,
+  classId: number,
+): WordTestBackState['wordTestBack'] | undefined {
+  const back = (state as Partial<WordTestBackState> | null)?.wordTestBack
+  if (typeof back?.to !== 'string' || typeof back.classTitle !== 'string') return undefined
+  return back.to.startsWith(`/teacher/classes/${classId}?`) ? back : undefined
 }
 
 function DetailBody({

@@ -36,6 +36,36 @@ export function classWordTestsQuery(
   })
 }
 
+// ── T-03 단어시험 탭(#229) — 반 단위 매트릭스(`BE #141`) ──
+// 칸은 그 학생·회차·영역의 마지막 제출, 제출이 없으면 회차 키 없음. summary는 늘 오고 null일 수 있다
+
+export type WordTestMatrix = Schemas['TeacherWordTestMatrix']
+export type WordTestMatrixSession = Schemas['WordTestMatrixSession']
+
+/** 범위가 없으면 서버 기본(지금 회차가 든 8개 묶음) — 듣기 매트릭스와 같은 뜻 */
+export function classWordTestMatrixQuery(
+  classId: number,
+  section: TeacherWordTestSection,
+  range: { fromSeq: number; toSeq: number } | undefined,
+) {
+  return queryOptions({
+    queryKey: [
+      'teacher',
+      'classes',
+      classId,
+      'wordTestMatrix',
+      section,
+      range === undefined ? 'current' : `${range.fromSeq}-${range.toSeq}`,
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/teacher/classes/{classId}/word-tests/matrix', {
+          params: { path: { classId }, query: { section, ...range } },
+        }),
+      ),
+  })
+}
+
 export function wordTestDetailQuery(id: number) {
   return queryOptions({
     queryKey: ['teacher', 'wordTests', id],
