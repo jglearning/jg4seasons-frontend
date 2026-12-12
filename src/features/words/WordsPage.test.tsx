@@ -692,9 +692,12 @@ describe('S-06 단어 카드', () => {
     const user = userEvent.setup()
     const { router } = renderWords()
     await counter(`1 / ${WORD_MOCK.total}`)
-    for (let i = 1; i < WORD_MOCK.total; i++)
-      await user.click(screen.getByRole('button', { name: '다음' }))
-    expect(screen.getByText(`${WORD_MOCK.total} / ${WORD_MOCK.total}`)).toBeInTheDocument()
+    // 카드 57장을 userEvent로 넘기면 단독 3.3초 — 전체 실행 부하에서 기본 5초 한도를 넘겨 흔들렸다.
+    // 마지막 카드까지 가는 길은 fireEvent로(누를 때마다 다음 카드가 그려짐), 확인하는 "완료"만 userEvent
+    for (let i = 1; i < WORD_MOCK.total; i++) {
+      fireEvent.click(screen.getByRole('button', { name: '다음' }))
+      expect(screen.getByText(`${i + 1} / ${WORD_MOCK.total}`)).toBeInTheDocument()
+    }
 
     await user.click(screen.getByRole('button', { name: '완료' }))
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/'))
