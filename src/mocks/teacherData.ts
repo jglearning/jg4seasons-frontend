@@ -458,9 +458,9 @@ export function teacherHandlers({
       const students = mockActiveStudents(c.id)
       const cellOf = (i: number, studentId: number, code: string) =>
         teacherSubmission(i, studentId, code, section)
-      const cells: Record<string, Record<string, unknown>> = {}
+      const cells: Schemas['TeacherWordTestMatrix']['cells'] = {}
       students.forEach((student, i) => {
-        const row: Record<string, unknown> = {}
+        const row: Schemas['TeacherWordTestMatrix']['cells'][string] = {}
         for (const s of inRange) {
           if (!s.opened || !s.hasTest) continue
           const sub = cellOf(i, student.id, s.lesson.code)
@@ -482,7 +482,7 @@ export function teacherHandlers({
         current !== undefined && teacherHasSection(current.lesson.code, section)
           ? students.map((st, i) => cellOf(i, st.id, current.lesson.code))
           : undefined
-      return HttpResponse.json({
+      return HttpResponse.json<Schemas['TeacherWordTestMatrix']>({
         class: { id: c.id, name: c.name, level: c.level },
         sessions: inRange,
         students,
