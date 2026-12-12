@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '../../app/routes'
-import { ADMIN_MOCK, MOCK_LICENSES, resetAdminMock, setMockLicenses } from '../../mocks/adminData'
+import {
+  ADMIN_MOCK,
+  mockActiveClasses,
+  MOCK_LICENSES,
+  resetAdminMock,
+  setMockLicenses,
+} from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { renderRoutes } from '../../test/render'
@@ -27,6 +33,11 @@ beforeEach(() => {
 afterEach(() => {
   server.events.removeAllListeners()
 })
+
+/** deprecated `levelCode`를 `level.code`와 다르게 — 화면이 `level.code`를 읽는지 본다(#242). resetAdminMock이 되돌림 */
+function staleLevelCode() {
+  for (const c of mockActiveClasses()) (c as { levelCode: string }).levelCode = 'L9'
+}
 
 function renderAt(path: string) {
   return renderRoutes(routes, { initialEntries: [path] })
@@ -71,6 +82,7 @@ describe('교사·관리자 틀과 관리자만', () => {
 
 describe('A-01 반 관리', () => {
   it('목록 표: 반 이름·권(레벨·시즌)·요일·개강일·담당 교사·학생 수·가입 코드·상태', async () => {
+    staleLevelCode()
     renderAt('/admin/classes')
     const table = await screen.findByRole('table', { name: '반 목록' })
 
@@ -142,6 +154,7 @@ describe('A-01 반 관리', () => {
 
   it('반 상세: 바뀐 칸만 보내고 "저장됨", 운영 중이 아니면 입장 불가 안내', async () => {
     const user = userEvent.setup()
+    staleLevelCode()
     renderAt('/admin/classes/12')
     await screen.findByRole('heading', { name: '겨울 그린 A반' })
     expect(screen.getByText('그린 · 겨울 (L2-B1)')).toBeInTheDocument()

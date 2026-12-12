@@ -18,7 +18,7 @@ import styles from './CodeCards.module.css'
 // 반이 여럿이면(A-05) 반마다 묶음 하나, 둘째 묶음부터 새 쪽. 반 하나만 인쇄할 때는 그 묶음만 그린 뒤 print()
 
 // season은 글자로만 쓴다 — 명단 가져오기 응답(RosterImportedClass)은 season이 string이다
-export type CardClass = Pick<AdminClass, 'name' | 'accessCode' | 'levelCode' | 'level'> & {
+export type CardClass = Pick<AdminClass, 'name' | 'accessCode' | 'level'> & {
   season: string
 }
 
@@ -88,7 +88,7 @@ export function PrintSheets({ groups, cards }: { groups: CardGroup[]; cards: Car
 }
 
 function Sheet({ group: { klass, items }, qr }: { group: CardGroup; qr: QrLibrary }) {
-  const level = levelSeasonLabel(klass.levelCode, klass.season)
+  const level = levelSeasonLabel(klass.level.code, klass.season)
   return (
     // 칸(점선 = 자르는 선) 안에 카드. 왼쪽 열은 글자, 오른쪽 위는 QR(#38 — 찍으면 두 코드가 채워진 S-01).
     // 레벨 칩 색은 반 응답의 level.colorHex(값이 이상하면 기본 ink)
