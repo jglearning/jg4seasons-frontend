@@ -929,6 +929,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher/classes/{classId}/word-tests/matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 반 단어시험 매트릭스
+         * @description 학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 8개 묶음). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401
+         */
+        get: operations["getClassWordTestMatrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher/students/{studentId}/personal-code/regenerate": {
         parameters: {
             query?: never;
@@ -1120,7 +1140,7 @@ export interface paths {
         put?: never;
         /**
          * 단어시험 사진 업로드 주소
-         * @description S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED
+         * @description S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). size(바이트)를 주면 0 이하·5MB(5,242,880) 초과는 400 INVALID_IMAGE, 그 길이로 서명해 PUT 본문이 다른 크기면 저장소가 403(사진을 다시 줄였으면 주소도 새로). size는 지금 선택(없으면 크기 없이 서명), 곧 필수. 제출 때도 5MB를 확인한다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED, 학생별 하루(학원 날짜) 50회 넘으면 429 DAILY_LIMIT(검사에 걸린 요청·발급 실패는 세지 않음)
          */
         post: operations["issueWordTestUpload"];
         delete?: never;
@@ -2876,6 +2896,21 @@ export interface components {
             lessonCode: string;
             students: components["schemas"]["TeacherWordTestStudent"][];
         };
+        TeacherWordTestMatrix: {
+            /** @description 학생 id(문자열) → 회차 코드 → 그 학생·회차·요청 영역의 마지막 제출. 학생 키는 항상 있다(빈 객체 가능). 회차 키는 제출이 있을 때만 — opened·hasTest와 무관하게 제출이 있으면 온다 */
+            cells: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["TeacherWordTestSummary"];
+                };
+            };
+            class: components["schemas"]["MatrixClass"];
+            /** @description 요청 범위의 실제 수업(휴강 제외), seq 순 — 4.2와 같은 열 */
+            sessions: components["schemas"]["WordTestMatrixSession"][];
+            /** @description 현재 소속 학생(이름 순) — 4.2와 같은 학생 */
+            students: components["schemas"]["MatrixStudent"][];
+            /** @description 오늘 회차(isCurrent)의 요청 영역 요약. 오늘 회차가 범위 밖이거나, 개강 전이거나, 그 회차에 이 영역 문항이 없으면 null */
+            summary: components["schemas"]["WordTestMatrixSummary"] | null;
+        };
         TeacherWordTestStudent: {
             /** @example 김민준 */
             name: string;
@@ -3089,6 +3124,40 @@ export interface components {
             /** @description 열린 회차 중 단어시험 문항이 있는 회차, 반 진도표 순서(두 반이면 반 id 순으로 이어 붙이고 같은 회차는 한 번만). 없으면 빈 배열 */
             items: components["schemas"]["WordTestLessonItem"][];
         };
+        WordTestMatrixSession: {
+            /** @description 이 회차에 요청한 영역 문항이 있는가. false면 시험 없음 */
+            hasTest: boolean;
+            /** @description 오늘 회차인가 */
+            isCurrent: boolean;
+            /** @description 열 머리글은 code 끝(07 → 7회, S1 → 보충 1). number는 정렬용 */
+            lesson: components["schemas"]["MatrixLesson"];
+            /** @description 회차가 열렸는가(학원 날짜·allowFutureLessons 포함 — 학생 화면과 같은 규칙). false면 '수업 전' */
+            opened: boolean;
+            /** Format: date */
+            scheduledDate: string;
+            /**
+             * Format: int32
+             * @description 진도표 행 번호(휴강 행도 번호를 차지한다)
+             */
+            seq: number;
+            /**
+             * @description done = 이 회차 수업 날짜가 오늘(학원 날짜) 이전(응답 때 계산, 진도표 4.5와 같은 기준). 휴강 행만 남은 회차는 열이 없다
+             * @enum {string}
+             */
+            status: "scheduled" | "done";
+        };
+        WordTestMatrixSummary: {
+            /**
+             * Format: int32
+             * @description 그중 마지막 제출이 confirming(스스로 채점 표시 대기)인 학생 수
+             */
+            confirming: number;
+            /**
+             * Format: int32
+             * @description 오늘 회차에 이 영역을 낸 학생 수(마지막 제출 상태 무관)
+             */
+            submitted: number;
+        };
         WordTestSubmission: {
             /**
              * Format: int32
@@ -3175,6 +3244,12 @@ export interface components {
              * @example L2-B1-05
              */
             lessonCode: string;
+            /**
+             * Format: int64
+             * @description 올릴 사진 크기(바이트, 줄인 뒤). 1~5,242,880(그 밖은 400 INVALID_IMAGE). 이 길이로 서명하므로 PUT 본문은 정확히 이 바이트 수여야 한다(다르면 저장소가 403). 지금은 선택 — 없으면 크기 없이 서명하고, 곧 필수로 바뀐다
+             * @example 412345
+             */
+            size?: number | null;
         };
         WordTestUploadResponse: {
             /**
@@ -4909,6 +4984,47 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TeacherWordTestList"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getClassWordTestMatrix: {
+        parameters: {
+            query: {
+                /**
+                 * @description 영역
+                 * @example B
+                 */
+                section: "A" | "B" | "C" | "D";
+                /** @description 시작 seq(포함) 1~99 */
+                fromSeq?: number;
+                /** @description 끝 seq(포함) 1~99 */
+                toSeq?: number;
+            };
+            header?: never;
+            path: {
+                classId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TeacherWordTestMatrix"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
