@@ -537,5 +537,13 @@ describe('T-03 청취 현황 매트릭스', () => {
     renderAt(`/teacher/classes/${TEACHER_MOCK.alertClassId}`)
     expect(await screen.findByRole('alert')).toHaveTextContent('담당 반이 아닙니다')
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+    // 표가 없으면 칸 범례도 없다(#240)
+    expect(screen.queryByRole('list', { name: '칸 모양 설명' })).not.toBeInTheDocument()
+  })
+
+  it('표가 뜨면 칸 범례가 함께 보인다', async () => {
+    renderAt(`/teacher/classes/${TEACHER_MOCK.classId}`)
+    await matrixTable()
+    expect(screen.getByRole('list', { name: '칸 모양 설명' })).toBeInTheDocument()
   })
 })

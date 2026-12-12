@@ -277,7 +277,8 @@ export function MatrixPage() {
           ) : (
             <StaffLoadState query={wordTest} />
           )}
-          <WordTestLegend data={wordTest.data} />
+          {/* 범례는 표가 있을 때만 — 불러오는 중·오류 안내 아래에 남기지 않는다(#240) */}
+          {wordTest.data && <WordTestLegend data={wordTest.data} />}
         </>
       ) : (
         <>
@@ -286,7 +287,7 @@ export function MatrixPage() {
           ) : (
             <StaffLoadState query={matrix} />
           )}
-          <Legend />
+          {matrix.data && <Legend />}
         </>
       )}
     </div>

@@ -105,8 +105,8 @@ export function WordTestMatrixTable({
 
 // 범례 — 단어시험 칸. 색 없이도 읽히게 모양과 글자를 같이 보인다.
 // 채점 중·실패는 AI 채점 제출에만 있어 표에 AI 제출이 있을 때만(지금 학원은 스스로 채점)
-export function WordTestLegend({ data }: { data: WordTestMatrix | undefined }) {
-  const anyAi = Object.values(data?.cells ?? {}).some((row) =>
+export function WordTestLegend({ data }: { data: WordTestMatrix }) {
+  const anyAi = Object.values(data.cells).some((row) =>
     Object.values(row).some((s) => s.gradingMode === 'ai'),
   )
   return (
