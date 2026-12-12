@@ -118,6 +118,18 @@ describe('T-03 단어시험 탭 — 전환', () => {
     expect(router.state.location.search).toBe('?section=C')
   })
 
+  it('단어시험 표를 못 받으면 오류 안내만, 칸 범례는 없다(#240)', async () => {
+    const user = userEvent.setup()
+    renderAt(`${MATRIX}?view=wordTest`)
+    await wordTable()
+    expect(screen.getByRole('list', { name: '칸 모양 설명' })).toBeInTheDocument()
+
+    server.use(http.get(WT, () => HttpResponse.json({ title: '서버 오류' }, { status: 500 })))
+    await user.click(screen.getByRole('button', { name: /^C/ }))
+    expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '칸 모양 설명' })).not.toBeInTheDocument()
+  })
+
   it('summary가 null이면(지금 회차가 범위 밖·시험 없음) 단어시험 칩 없이 지금 회차만', async () => {
     server.use(
       http.get(WT, () =>
