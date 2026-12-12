@@ -57,6 +57,30 @@ export function setTalkStudents(id: number, body: TalkStudentsSet) {
   )
 }
 
+// ── 학원 단어시험 설정(O-05, #231, BE #143) ──
+// 응답 classIds null = 학원 전체(예전 설정). PUT은 null 불가 — 켜짐이면 1개 이상.
+// classes는 운영 중 반 전부 + 지금 든 반(종강 포함), id 순
+
+export type WordTestSettings = Schemas['WordTestSettingsResponse']
+export type WordTestSettingsSet = Schemas['WordTestSettingsRequest']
+export type WordTestClass = Schemas['WordTestSettingsClass']
+export type WordTestGrading = WordTestSettings['grading']
+
+export function wordTestSettingsQuery(id: number) {
+  return queryOptions({
+    queryKey: ['system', 'academies', id, 'wordTest'],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/system/academies/{id}/word-test', { params: { path: { id } } })),
+  })
+}
+
+/** 응답은 저장한 뒤의 설정(GET과 같은 모양) */
+export function setWordTestSettings(id: number, body: WordTestSettingsSet) {
+  return unwrap(
+    api.PUT('/api/v1/system/academies/{id}/word-test', { params: { path: { id } }, body }),
+  )
+}
+
 /** 없으면 만들고 있으면 고친다. 응답은 바뀐 줄 하나 */
 export function setLicense(id: number, bookCode: string, body: LicenseSet) {
   return unwrap(

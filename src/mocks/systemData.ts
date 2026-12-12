@@ -6,6 +6,7 @@ import type { components } from '../api/generated/schema'
 
 type Schemas = components['schemas']
 type Academy = Schemas['AcademyResponse']
+type WordTestSettings = Schemas['WordTestSettingsResponse']
 
 type Helpers = {
   problem: (
@@ -102,9 +103,35 @@ const INITIAL_TALK: Record<number, TalkStudent[]> = {
   2: [],
 }
 
+// O-05 학원 단어시험 설정(#231, BE #143). 반은 id 순.
+// 1: 켜짐·스스로 채점·반 2개, 2: 학원 전체(classIds null — SQL로 넣은 값), 새로 만든 학원은 꺼짐
+const INITIAL_WORD_TEST: Record<number, WordTestSettings> = {
+  1: {
+    enabled: true,
+    grading: 'self',
+    classIds: [12, 13],
+    classes: [
+      { id: 11, name: '블루 A', status: 'active', studentCount: 2 },
+      { id: 12, name: '그린 B', status: 'active', studentCount: 3 },
+      { id: 13, name: '민트 C', status: 'active', studentCount: 7 },
+      { id: 14, name: '그린 가을반', status: 'finished', studentCount: 0 },
+    ],
+  },
+  2: {
+    enabled: true,
+    grading: 'ai',
+    classIds: null,
+    classes: [
+      { id: 21, name: '블랙 1', status: 'active', studentCount: 8 },
+      { id: 22, name: '네이비 2', status: 'active', studentCount: 5 },
+    ],
+  },
+}
+
 let academies: Academy[] = []
 let licenses: Record<number, License[]> = {}
 let talkStudents: Record<number, TalkStudent[]> = {}
+let wordTest: Record<number, WordTestSettings> = {}
 let adminLoginIds: string[] = []
 let nextId = 3
 
@@ -115,6 +142,12 @@ export function resetSystemMock() {
   )
   talkStudents = Object.fromEntries(
     Object.entries(INITIAL_TALK).map(([id, rows]) => [id, rows.map((r) => ({ ...r }))]),
+  )
+  wordTest = Object.fromEntries(
+    Object.entries(INITIAL_WORD_TEST).map(([id, s]) => [
+      id,
+      { ...s, classIds: s.classIds && [...s.classIds], classes: s.classes.map((c) => ({ ...c })) },
+    ]),
   )
   adminLoginIds = [SYSTEM_MOCK.takenLoginId, 'teacher01', 'super01']
   nextId = 3
@@ -227,6 +260,7 @@ export function systemHandlers({ problem, readJson, currentUser }: Helpers): Any
       }
       academies.push(academy)
       licenses[academy.id] = []
+      wordTest[academy.id] = { enabled: false, grading: 'self', classIds: null, classes: [] }
       adminLoginIds.push(loginId)
       return HttpResponse.json<Schemas['AcademyCreatedResponse']>(
         { ...academy, admin: { id: 1000 + academy.id, loginId, name: adminName } },
@@ -248,6 +282,54 @@ export function systemHandlers({ problem, readJson, currentUser }: Helpers): Any
           (a, b) => bookOrder(a.book.code) - bookOrder(b.book.code),
         ),
       })
+    }),
+
+    // O-05 학원 단어시험 설정 조회
+    http.get('*/api/v1/system/academies/:id/word-test', async ({ request, params }) => {
+      await delay()
+      const denied = systemOnly(request)
+      if (denied) return denied
+      const settings = wordTest[Number(params.id)]
+      if (!settings) return problem(request, 404, 'NOT_FOUND', '학원을 찾을 수 없습니다')
+      return HttpResponse.json<WordTestSettings>(settings)
+    }),
+
+    // O-05 저장(BE #143 SystemWordTestService.set과 같은 순서) — classIds는 null 불가.
+    // 켜면서 빈 목록 400 → 그 학원 반이 아닌 id 404 → 지금 목록에 없던 반을 새로 넣는데 운영 중이 아니면 400.
+    // 이미 든 종강 반은 남겨도 된다. 응답은 저장 뒤 설정(classIds 오름차순)
+    http.put('*/api/v1/system/academies/:id/word-test', async ({ request, params }) => {
+      await delay()
+      const denied = systemOnly(request)
+      if (denied) return denied
+      const settings = wordTest[Number(params.id)]
+      if (!settings) return problem(request, 404, 'NOT_FOUND', '학원을 찾을 수 없습니다')
+      const { enabled, grading, classIds } = await readJson(request)
+      if (
+        typeof enabled !== 'boolean' ||
+        (grading !== 'self' && grading !== 'ai') ||
+        !Array.isArray(classIds) ||
+        classIds.some((v) => !Number.isInteger(v) || (v as number) <= 0)
+      )
+        return problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요')
+      const ids = [...new Set(classIds as number[])].sort((a, b) => a - b)
+      const invalid = (message: string) =>
+        problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요', {
+          detail: message,
+          errors: [{ field: 'classIds', message }],
+        })
+      if (enabled && ids.length === 0) return invalid('단어시험을 쓸 반을 하나 이상 골라 주세요')
+      const byId = new Map(settings.classes.map((c) => [c.id, c]))
+      if (ids.some((v) => !byId.has(v))) {
+        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      }
+      const kept = settings.classIds ?? []
+      if (ids.some((v) => !kept.includes(v) && byId.get(v)?.status !== 'active')) {
+        return invalid('진행 중인 반만 새로 고를 수 있어요')
+      }
+      settings.enabled = enabled
+      settings.grading = grading
+      settings.classIds = ids
+      return HttpResponse.json<WordTestSettings>(settings)
     }),
 
     // O-04 학생별 프리토킹 목록
