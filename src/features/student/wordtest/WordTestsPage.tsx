@@ -81,8 +81,8 @@ function FeaturedTest({ lesson }: { lesson: WordTestLesson }) {
 function TestGroup({ group }: { group: WordTestGroup }) {
   const headingId = `test-group-${group.module}`
   return (
-    <section aria-labelledby={headingId} className={styles.group}>
-      <h2 id={headingId} className={styles.groupTitle}>
+    <section aria-labelledby={headingId} className={styles.stampGroup}>
+      <h2 id={headingId} className={styles.stampGroupTitle}>
         {group.label}
       </h2>
       <ul className={styles.grid}>
