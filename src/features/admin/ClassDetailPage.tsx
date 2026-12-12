@@ -60,7 +60,7 @@ function ClassBody({ data }: { data: AdminClass }) {
       </div>
       <dl className={styles.facts}>
         <dt>권</dt>
-        <dd>{bookLabel(data.bookCode, data.levelCode, data.season)}</dd>
+        <dd>{bookLabel(data.bookCode, data.level.code, data.season)}</dd>
         <dt>개강일</dt>
         <dd>{data.startDate}</dd>
         <dt>수업 요일</dt>

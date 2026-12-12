@@ -18,7 +18,7 @@ export function StudentsIndexPage() {
       header: '반 이름',
       cell: (c) => <Link to={`/admin/classes/${c.id}/students`}>{c.name}</Link>,
     },
-    { key: 'book', header: '권', cell: (c) => bookLabel(c.bookCode, c.levelCode, c.season) },
+    { key: 'book', header: '권', cell: (c) => bookLabel(c.bookCode, c.level.code, c.season) },
     { key: 'students', header: '학생', numeric: true, cell: (c) => `${c.studentCount}명` },
     { key: 'status', header: '상태', cell: (c) => classStatusLabel(c.status) },
   ]

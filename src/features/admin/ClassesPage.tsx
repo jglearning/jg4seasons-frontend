@@ -18,7 +18,7 @@ export function ClassesPage() {
       header: '반 이름',
       cell: (c) => <Link to={`/admin/classes/${c.id}`}>{c.name}</Link>,
     },
-    { key: 'book', header: '권', cell: (c) => bookLabel(c.bookCode, c.levelCode, c.season) },
+    { key: 'book', header: '권', cell: (c) => bookLabel(c.bookCode, c.level.code, c.season) },
     { key: 'weekdays', header: '수업 요일', cell: (c) => weekdaysText(c.weekdays) },
     { key: 'start', header: '개강일', cell: (c) => c.startDate },
     {

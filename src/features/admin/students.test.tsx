@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import QRCode from 'qrcode'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
-import { resetAdminMock, STUDENT_MOCK } from '../../mocks/adminData'
+import { mockActiveClasses, resetAdminMock, STUDENT_MOCK } from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { renderRoutes } from '../../test/render'
@@ -37,6 +37,11 @@ function renderAt(path: string) {
 
 const rosterTable = () => screen.findByRole('table', { name: '학생 명단' })
 
+/** deprecated `levelCode`를 `level.code`와 다르게 — 화면이 `level.code`를 읽는지 본다(#242). resetAdminMock이 되돌림 */
+function staleLevelCode() {
+  for (const c of mockActiveClasses()) (c as { levelCode: string }).levelCode = 'L9'
+}
+
 /** 이 주소로 만든 QR의 검은 칸을 카드 SVG 경로와 같은 꼴로(여백 2칸) */
 function qrPath(text: string): string {
   const modules = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules
@@ -49,11 +54,13 @@ function qrPath(text: string): string {
 
 describe('A-02 진입', () => {
   it('학생 관리: 반 고르기 표에서 반 이름이 명단으로 간다', async () => {
+    staleLevelCode()
     renderAt('/admin/students')
     const table = await screen.findByRole('table', { name: '반 고르기' })
 
     const row = within(table).getByRole('row', { name: /겨울 그린 A반/ })
     expect(row).toHaveTextContent('18명')
+    expect(row).toHaveTextContent('그린 · 겨울 (L2-B1)')
     expect(within(row).getByRole('link', { name: '겨울 그린 A반' })).toHaveAttribute(
       'href',
       '/admin/classes/12/students',
@@ -101,6 +108,7 @@ describe('A-02 학생 명단', () => {
   it('개인 코드 재발급: 고른 학생만 보내고, 결과 코드는 화면에만(쿼리 캐시에 없음), 카드 인쇄', async () => {
     const user = userEvent.setup()
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    staleLevelCode()
     const { client } = renderAt('/admin/classes/12/students')
     await rosterTable()
 
