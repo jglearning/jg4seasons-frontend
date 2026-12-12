@@ -635,18 +635,24 @@
   border-radius: 12px;
 }
 
-/* 묶음 상자: 흰 면, 반경 20, 1px line */
-.group {
+/* 묶음 상자: 흰 면, 반경 20, 1px line.
+   #244 전까지 결과 화면 .group과 이름이 같아 그 값(세로 배치·gap·margin-top·제목 색)도 받은 채 승인됨 — 모양 유지를 위해 그대로 옮김 */
+.stampGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
   padding: 14px var(--space-4) 18px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--white);
 }
 
-.groupTitle {
+.stampGroupTitle {
   margin: 0;
   font-size: 16px;
   font-weight: 800;
+  color: var(--ink);
 }
 
 .grid {
