@@ -48,10 +48,14 @@ export function isSettled(status: WordTestStatus): boolean {
   return status !== 'pending' && status !== 'grading'
 }
 
-export function requestUpload(lessonCode: string) {
+/**
+ * 업로드 주소 발급. 줄인 사진의 크기를 함께 보낸다(BE #139) — 서버가 그 길이로 서명하므로
+ * PUT 본문은 같은 Blob이어야 한다(길이가 다르면 저장소가 403)
+ */
+export function requestUpload(lessonCode: string, photo: Blob) {
   return unwrap(
     api.POST('/api/v1/word-tests/uploads', {
-      body: { lessonCode, contentType: 'image/jpeg' },
+      body: { lessonCode, contentType: 'image/jpeg', size: photo.size },
     }),
   )
 }
@@ -98,21 +102,51 @@ export function newSubmissionId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-/** 올리기 순서(#171): 업로드 주소 발급 → 서명 주소로 PUT → 제출 등록. 어느 단계든 실패하면 그 오류를 던진다 */
+export type SendStep = 'upload' | 'put' | 'submit'
+
+/**
+ * 올리기 중 실패 — 어느 단계였는지와 원래 오류(`cause`). 429 `DAILY_LIMIT`은 발급(하루 50회, BE #137)과
+ * 제출(학생·회차·영역 하루 3회)의 code가 같아 단계로 문구를 가른다
+ */
+export class SendPhotoError extends Error {
+  readonly step: SendStep
+
+  constructor(step: SendStep, cause: unknown) {
+    super(`word test send failed at ${step}`, { cause })
+    this.name = 'SendPhotoError'
+    this.step = step
+  }
+}
+
+async function atStep<T>(step: SendStep, work: Promise<T>): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    throw new SendPhotoError(step, error)
+  }
+}
+
+/**
+ * 올리기 순서(#171): 업로드 주소 발급 → 서명 주소로 PUT → 제출 등록. 실패하면 그 단계를 붙인 SendPhotoError.
+ * 보낼 때마다 주소를 새로 받는다 — 같은 사진이면 같은 Blob이라 크기도 같다
+ */
 export async function sendPhoto(input: {
   lessonCode: string
   section: WordTestSection
   photo: Blob
   clientSubmissionId: string
 }) {
-  const ticket = await requestUpload(input.lessonCode)
-  await putPhoto(ticket, input.photo)
-  return submitPhoto({
-    clientSubmissionId: input.clientSubmissionId,
-    lessonCode: input.lessonCode,
-    section: input.section,
-    imageKey: ticket.imageKey,
-  })
+  const ticket = await atStep('upload', requestUpload(input.lessonCode, input.photo))
+  await atStep('put', putPhoto(ticket, input.photo))
+  return atStep(
+    'submit',
+    submitPhoto({
+      clientSubmissionId: input.clientSubmissionId,
+      lessonCode: input.lessonCode,
+      section: input.section,
+      imageKey: ticket.imageKey,
+    }),
+  )
 }
 
 // 쿼리 키의 회차 코드는 교재 회차 식별자라 개인 정보가 아니다(wordsApi.ts와 같음). 제출은 숫자 id

@@ -30,6 +30,8 @@ export const COPY = {
   sendFailed: '올리지 못했어요. 다시 해 봐요',
   badImage: '사진을 쓸 수 없어요. 다시 찍어 봐요',
   dailyLimit: '오늘은 세 번 다 올렸어요',
+  /** 업로드 주소 발급 하루 한도(BE #137) — 제출 한도(dailyLimit)와 code가 같아 올리기 단계로 가른다 */
+  uploadLimit: '오늘은 사진을 더 올릴 수 없어요',
   grading: '채점하고 있어요',
   gradingDetail: '보통 10초쯤 걸려요',
   gradingSlow: '조금 더 걸리고 있어요. 나갔다가 다시 와도 돼요',

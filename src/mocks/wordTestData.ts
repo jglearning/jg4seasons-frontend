@@ -36,6 +36,8 @@ type Helpers = {
 const DEFAULTS = {
   /** 하루 제출 한도(계약 D-7) */
   dailyLimit: 3,
+  /** 하루 업로드 주소 발급 한도(BE #137) — 넘으면 D-1이 429 DAILY_LIMIT */
+  uploadDailyLimit: 50,
   /** 조회 몇 번째부터 grading · graded인가(제출 직후 첫 조회 = 1). 테스트가 바꿔 쓴다 */
   gradingAtPoll: 1,
   gradedAtPoll: 3,
@@ -75,6 +77,13 @@ const uploaded = new Map<string, ArrayBuffer>()
 /** `${lessonCode}:${section}` → 최근 제출 id */
 const latest = new Map<string, number>()
 const dailyCount = new Map<string, number>()
+/** 업로드 주소 발급 수(BE #137 — 학생별 하루, 목의 학생은 하나) */
+let uploadCount = 0
+/** 발급 때 받은 사진 크기(BE #139) — 키 → 바이트. 목 PUT이 본문 길이와 맞춰 본다(서명 길이 흉내) */
+const signedSizes = new Map<string, number>()
+
+/** 사진 크기 상한(BE #139 — 5MB) */
+const MAX_UPLOAD_BYTES = 5_242_880
 
 export function resetWordTestMock() {
   Object.assign(WORD_TEST_MOCK, DEFAULTS)
@@ -86,6 +95,8 @@ export function resetWordTestMock() {
   uploaded.clear()
   latest.clear()
   dailyCount.clear()
+  uploadCount = 0
+  signedSizes.clear()
 }
 
 const SECTIONS: readonly WordTestSection[] = ['A', 'B', 'C', 'D']
@@ -330,11 +341,23 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
       await delay()
       const denied = studentOnly(request)
       if (denied) return denied
-      const { lessonCode } = await readJson(request)
-      if (typeof lessonCode !== 'string')
+      const { lessonCode, size } = await readJson(request)
+      if (
+        typeof lessonCode !== 'string' ||
+        (size != null && (typeof size !== 'number' || !Number.isInteger(size)))
+      )
         return problem(request, 400, 'VALIDATION', '요청 형식이 맞지 않아요')
       if (!isOpen(lessonCode)) return locked(request)
+      // 크기(BE #139, 아직 선택): 형식·회차 검사 뒤, 한도보다 먼저. 걸린 요청은 한도에 세지 않는다
+      if (typeof size === 'number' && size <= 0)
+        return problem(request, 400, 'INVALID_IMAGE', '사진이 비어 있어요. 다시 올려 주세요')
+      if (typeof size === 'number' && size > MAX_UPLOAD_BYTES)
+        return problem(request, 400, 'INVALID_IMAGE', '5MB 이하 사진만 올릴 수 있어요')
+      if (uploadCount >= WORD_TEST_MOCK.uploadDailyLimit)
+        return problem(request, 429, 'DAILY_LIMIT', '오늘은 사진을 더 올릴 수 없어요')
+      uploadCount += 1
       const imageKey = `homework/1/301/${crypto.randomUUID()}.jpg`
+      if (typeof size === 'number') signedSizes.set(imageKey, size)
       return HttpResponse.json<UploadTicket>({
         uploadUrl: new URL(`/mock-upload/${imageKey}`, request.url).href,
         imageKey,
@@ -347,7 +370,12 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
     http.put('*/mock-upload/*', async ({ request }) => {
       await delay()
       const key = new URL(request.url).pathname.replace(/^\/mock-upload\//, '')
-      uploaded.set(key, await request.arrayBuffer())
+      const bytes = await request.arrayBuffer()
+      // 크기를 넣어 서명한 주소면 본문이 정확히 그 길이여야 한다(S3는 다르면 403)
+      const signed = signedSizes.get(key)
+      if (signed !== undefined && signed !== bytes.byteLength)
+        return new HttpResponse(null, { status: 403 })
+      uploaded.set(key, bytes)
       return new HttpResponse(null, { status: 200 })
     }),
 
