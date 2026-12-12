@@ -30,6 +30,8 @@ const PATH = `/lessons/${CODE}/word-test/b`
 /** 보낸 요청: 경로(메서드 포함)와 제출 본문 */
 let requests: string[]
 let submitBodies: Array<Record<string, unknown>>
+/** 업로드 주소 발급(D-1) 본문 */
+let ticketBodies: Array<Record<string, unknown>>
 let uploadCsrf: Array<string | null>
 
 beforeEach(() => {
@@ -57,12 +59,16 @@ beforeEach(() => {
   })
   requests = []
   submitBodies = []
+  ticketBodies = []
   uploadCsrf = []
   server.events.on('request:start', async ({ request }) => {
     const url = new URL(request.url)
     requests.push(`${request.method} ${url.pathname}`)
     if (request.method === 'POST' && url.pathname === '/api/v1/word-tests/submissions') {
       submitBodies.push(JSON.parse(await request.clone().text()))
+    }
+    if (request.method === 'POST' && url.pathname === '/api/v1/word-tests/uploads') {
+      ticketBodies.push(JSON.parse(await request.clone().text()))
     }
     if (request.method === 'PUT' && url.pathname.startsWith('/mock-upload/')) {
       uploadCsrf.push(request.headers.get('X-CSRF'))
@@ -158,6 +164,8 @@ describe('올리기', () => {
       'POST /api/v1/word-tests/submissions',
     ])
     expect(uploadCsrf).toEqual([null])
+    // 줄인 사진(목의 resizeImage — 3바이트) 크기로 발급(BE #139). 목 PUT은 본문 길이가 다르면 403
+    expect(ticketBodies).toEqual([{ lessonCode: CODE, contentType: 'image/jpeg', size: 3 }])
     expect(submitBodies).toHaveLength(1)
     expect(submitBodies[0]).toMatchObject({ lessonCode: CODE, section: 'B' })
     expect(submitBodies[0].clientSubmissionId).toMatch(/^[0-9a-f-]{36}$/)
@@ -176,12 +184,28 @@ describe('올리기', () => {
     expect(submitBodies).toHaveLength(0)
   })
 
-  it('주소 발급이 실패해도 같은 오류 줄', async () => {
+  it('주소 발급이 실패해도 같은 오류 줄, 로그에 실패 단계', async () => {
     server.use(http.post('*/api/v1/word-tests/uploads', () => problem(500, 'INTERNAL')))
     const user = await pickPhoto()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await user.click(sendButton())
     await alertWith(COPY.sendFailed)
+    expect(log).toHaveBeenCalledWith('[wordtest] send failed', {
+      step: 'upload',
+      status: 500,
+      code: 'INTERNAL',
+      requestId: 'r1',
+    })
+  })
+
+  it('하루 업로드 한도(발급 429 DAILY_LIMIT)는 제출 한도와 다른 문구, PUT·제출은 보내지 않는다', async () => {
+    WORD_TEST_MOCK.uploadDailyLimit = 0
+    const user = await pickPhoto()
+    await user.click(sendButton())
+    await alertWith(COPY.uploadLimit)
+    expect(requests.filter((r) => !r.startsWith('GET'))).toEqual([
+      'POST /api/v1/word-tests/uploads',
+    ])
   })
 
   it('제출이 실패한 뒤 다시 누르면 같은 clientSubmissionId로 다시 보낸다', async () => {
@@ -197,6 +221,9 @@ describe('올리기', () => {
     expect(await screen.findByText(COPY.grading)).toBeInTheDocument()
     expect(submitBodies).toHaveLength(2)
     expect(submitBodies[1].clientSubmissionId).toBe(submitBodies[0].clientSubmissionId)
+    // 주소는 보낼 때마다 새로, 같은 사진이라 크기도 같다
+    expect(ticketBodies.map((body) => body.size)).toEqual([3, 3])
+    expect(submitBodies[1].imageKey).not.toBe(submitBodies[0].imageKey)
   })
 
   it('사진을 다시 찍으면 새 clientSubmissionId', async () => {

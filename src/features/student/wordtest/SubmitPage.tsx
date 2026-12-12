@@ -22,8 +22,10 @@ import {
   latestQuery,
   newSubmissionId,
   sectionFromPath,
+  SendPhotoError,
   sendPhoto,
   submissionQuery,
+  type SendStep,
   type WordTestSection,
   type WordTestStatus,
   type WordTestSubmission,
@@ -453,26 +455,38 @@ function CaptureView({
   )
 }
 
+/** sendPhoto가 붙인 실패 단계와 원래 오류 */
+function unwrapSendError(error: unknown): { step?: SendStep; cause: unknown } {
+  return error instanceof SendPhotoError
+    ? { step: error.step, cause: error.cause }
+    : { cause: error }
+}
+
 function sendErrorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === 'INVALID_IMAGE') return COPY.badImage
-    if (error.code === 'DAILY_LIMIT') return COPY.dailyLimit
+  const { step, cause } = unwrapSendError(error)
+  if (cause instanceof ApiError) {
+    if (cause.code === 'INVALID_IMAGE') return COPY.badImage
+    // 발급 한도(하루 50회)와 제출 한도(하루 3회)는 code가 같다(BE #137)
+    if (cause.code === 'DAILY_LIMIT') return step === 'upload' ? COPY.uploadLimit : COPY.dailyLimit
   }
   return COPY.sendFailed
 }
 
-/** 서버 로그와 맞춰 볼 수 있게 상태·code·requestId만(메시지·사진 정보는 남기지 않는다) */
+/** 서버 로그와 맞춰 볼 수 있게 단계·상태·code·requestId만(메시지·사진 정보는 남기지 않는다) */
 function logSendError(error: unknown) {
-  if (error instanceof ApiError) {
-    if (error.code === 'INVALID_IMAGE' || error.code === 'DAILY_LIMIT') return
+  const { step, cause } = unwrapSendError(error)
+  if (cause instanceof ApiError) {
+    if (cause.code === 'INVALID_IMAGE' || cause.code === 'DAILY_LIMIT') return
     console.error('[wordtest] send failed', {
-      status: error.status,
-      code: error.code,
-      requestId: error.requestId,
+      step,
+      status: cause.status,
+      code: cause.code,
+      requestId: cause.requestId,
     })
   } else {
     console.error('[wordtest] send failed', {
-      name: error instanceof Error ? error.name : typeof error,
+      step,
+      name: cause instanceof Error ? cause.name : typeof cause,
     })
   }
 }
