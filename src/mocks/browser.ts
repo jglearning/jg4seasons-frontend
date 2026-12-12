@@ -20,6 +20,7 @@ for (const prefix of ['L2-B1', 'K-B1']) {
   seedSelfSubmission(`${prefix}-01`, 'C', [5])
   seedSelfSubmission(`${prefix}-01`, 'D', [2, 9])
   seedWordTestSubmission(`${prefix}-03`, 'grading')
+  seedWordTestSubmission(`${prefix}-04`, 'graded')
   seedSelfSubmission(`${prefix}-05`, 'A', [3, 8, 12, 20])
   seedSelfSubmission(`${prefix}-05`, 'B')
 }
