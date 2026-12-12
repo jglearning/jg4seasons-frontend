@@ -10,7 +10,7 @@ import { hold } from '../../test/hold'
 import { renderRoutes } from '../../test/render'
 import type { WordTestSettings } from './systemApi'
 
-// O-05 학원 단어시험 설정(#231) — 켜기·채점 방식·쓰는 반, PUT 한 번. API는 요청서 꼴 목(백엔드 머지 전)
+// O-05 학원 단어시험 설정(#231, BE #143) — 켜기·채점 방식·쓰는 반, PUT 한 번
 
 let puts: unknown[]
 

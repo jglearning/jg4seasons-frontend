@@ -1,12 +1,12 @@
 import { delay, http, HttpResponse, type AnyHandler } from 'msw'
 import type { components } from '../api/generated/schema'
-import type { WordTestSettings } from '../features/system/systemApi'
 
 // 운영자 학원·교재 사용권 관리 목(SYS-07, BE #48 7.1·7.2). 운영자(superadmin)만 — 그 밖은 403.
 // 검증 규칙은 백엔드 7.2 설명과 같게(주소 모양·demo 금지·IANA 타임존·비밀번호 8자~72바이트, 겹침은 409)
 
 type Schemas = components['schemas']
 type Academy = Schemas['AcademyResponse']
+type WordTestSettings = Schemas['WordTestSettingsResponse']
 
 type Helpers = {
   problem: (
