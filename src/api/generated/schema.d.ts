@@ -649,6 +649,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/academies/{id}/word-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 학원 단어시험 설정
+         * @description 켜기(features.wordTest)·채점 방식(wordTest.grading, 없으면 self)·쓸 반(wordTest.classIds, null = 학원 전체)과 고를 수 있는 반 목록. 없는 학원 404
+         */
+        get: operations["getWordTestSettings"];
+        /**
+         * 학원 단어시험 설정 바꾸기
+         * @description 세 칸 통째로. classIds null(학원 전체) 400, enabled true인데 빈 목록 400, 그 학원 반이 아닌 id 404, 지금 목록에 없던 반을 새로 넣을 때 진행 중이 아니면 400 — 모두 아무것도 바뀌지 않는다. 이미 목록에 있던 끝난 반은 그대로 둘 수 있다. 채점 방식을 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로. 학생·교사 경로에는 다음 요청부터 반영. 응답은 GET과 같다. 감사 기록 WORD_TEST_SETTINGS_SET(전·후 값). 없는 학원 404. X-CSRF 필요
+         */
+        put: operations["setWordTestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/talk/config": {
         parameters: {
             query?: never;
@@ -3158,6 +3182,45 @@ export interface components {
              */
             submitted: number;
         };
+        WordTestSettingsClass: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /**
+             * @description 반 상태. 진행 중(active)이 아닌 반은 새로 고를 수 없다
+             * @enum {string}
+             */
+            status: "active" | "finished" | "archived";
+            /**
+             * Format: int32
+             * @description 지금 소속 학생 수
+             */
+            studentCount: number;
+        };
+        WordTestSettingsRequest: {
+            /** @description 단어시험을 쓸 반 id, 0~200개. null 불가(학원 전체로 바꾸는 길 없음). enabled true면 1개 이상. 같은 id는 한 번으로. 그 학원 반이 아닌 id가 있으면 404, 지금 목록에 없던 반을 새로 넣을 때 진행 중이 아니면 400 — 둘 다 아무것도 바뀌지 않는다 */
+            classIds: number[];
+            /** @description 학원 단어시험 켜기(features.wordTest) */
+            enabled: boolean;
+            /**
+             * @description 채점 방식. 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로
+             * @enum {string}
+             */
+            grading: "self" | "ai";
+        };
+        WordTestSettingsResponse: {
+            /** @description 단어시험을 쓸 반 id, 오름차순. null = 학원 전체(예전 설정 — 이 API로는 만들 수 없다). 빈 배열 = 아무 반도 아님 */
+            classIds: number[] | null;
+            /** @description 고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), id 순. 보관 반은 classIds에 없으면 빠진다 */
+            classes: components["schemas"]["WordTestSettingsClass"][];
+            /** @description 학원 단어시험 켜기(features.wordTest) */
+            enabled: boolean;
+            /**
+             * @description 채점 방식. 설정이 없으면 self
+             * @enum {string}
+             */
+            grading: "self" | "ai";
+        };
         WordTestSubmission: {
             /**
              * Format: int32
@@ -4501,6 +4564,72 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TalkStudentListResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWordTestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WordTestSettingsResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setWordTestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordTestSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WordTestSettingsResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
