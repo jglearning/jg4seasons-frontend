@@ -23,6 +23,7 @@ import { AcademiesPage } from '../features/system/AcademiesPage'
 import { AcademyNewPage } from '../features/system/AcademyNewPage'
 import { AcademyPage } from '../features/system/AcademyPage'
 import { TalkStudentsPage } from '../features/system/TalkStudentsPage'
+import { WordTestSettingsPage } from '../features/system/WordTestSettingsPage'
 import { CardsRedirect, WordsPage } from '../features/words/WordsPage'
 import { HubPage as WordTestHubPage } from '../features/student/wordtest/HubPage'
 import { SubmitPage as WordTestSubmitPage } from '../features/student/wordtest/SubmitPage'
@@ -113,6 +114,7 @@ export const routes: RouteObject[] = [
               { path: '/system/academies/new', element: <AcademyNewPage /> },
               { path: '/system/academies/:id', element: <AcademyPage /> },
               { path: '/system/academies/:id/talk', element: <TalkStudentsPage /> },
+              { path: '/system/academies/:id/word-test', element: <WordTestSettingsPage /> },
             ],
           },
         ],

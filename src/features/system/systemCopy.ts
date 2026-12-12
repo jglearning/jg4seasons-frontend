@@ -17,6 +17,31 @@ export const TALK_COPY: Copy = {
   },
 }
 
+// O-05 학원 단어시험 설정. 400 VALIDATION(그 학원 반이 아님·운영 중이 아닌 반)은 서버 title·detail 그대로
+export const WORD_TEST_COPY: Copy = { codes: { ...SYSTEM_COPY.codes } }
+
+const GRADING = { self: '스스로 채점', ai: 'AI 채점' } as const
+export function gradingLabel(grading: keyof typeof GRADING): string {
+  return GRADING[grading]
+}
+
+// 관리자 화면(admin/format.ts)과 같은 말 — 기능 폴더끼리 import하지 않아 따로 둔다
+const CLASS_STATUS = { active: '운영 중', finished: '종강', archived: '보관' } as const
+export function classStatusLabel(status: keyof typeof CLASS_STATUS): string {
+  return CLASS_STATUS[status]
+}
+
+/** 상태 한 줄 — 서버 값 그대로: 꺼짐 / 켜짐 · 스스로 채점 · 반 2개 / 켜짐 · AI 채점 · 학원 전체 반 */
+export function wordTestSummary(settings: {
+  enabled: boolean
+  grading: keyof typeof GRADING
+  classIds: number[] | null
+}): string {
+  if (!settings.enabled) return '꺼짐'
+  const scope = settings.classIds === null ? '학원 전체 반' : `반 ${settings.classIds.length}개`
+  return `켜짐 · ${gradingLabel(settings.grading)} · ${scope}`
+}
+
 const ACADEMY_STATUS = { active: '운영', suspended: '정지' } as const
 export function academyStatusLabel(status: keyof typeof ACADEMY_STATUS): string {
   return ACADEMY_STATUS[status]

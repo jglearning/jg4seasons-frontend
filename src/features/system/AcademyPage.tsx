@@ -10,8 +10,14 @@ import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { Table, type Column } from '../../shared/ui/Table'
 import { TextField } from '../../shared/ui/TextField'
 import { useSubmit } from '../../shared/useSubmit'
-import { academyQuery, setLicense, type AcademyDetail, type License } from './systemApi'
-import { academyStatusLabel, licenseModeLabel, SYSTEM_COPY } from './systemCopy'
+import {
+  academyQuery,
+  setLicense,
+  wordTestSettingsQuery,
+  type AcademyDetail,
+  type License,
+} from './systemApi'
+import { academyStatusLabel, licenseModeLabel, SYSTEM_COPY, wordTestSummary } from './systemCopy'
 import styles from './System.module.css'
 
 // O-03 학원 상세·교재 사용권(SYS-07, 7.3·7.4). 상태·남은 날·학생 수는 서버 값 그대로(남은 날은 마지막 날이 1),
@@ -43,6 +49,20 @@ export function AcademyPage() {
       </Link>
       {data ? <AcademyBody key={id} id={id} data={data} /> : <StaffLoadState query={detail} />}
     </>
+  )
+}
+
+/** 단어시험 상태 한 줄(#231) — 서버 값 그대로. 못 받으면 링크만 남기고 짧게 알린다 */
+function WordTestStatus({ id }: { id: number }) {
+  const settings = useQuery(wordTestSettingsQuery(id))
+  if (settings.isError) return <p className={styles.notice}>상태를 불러오지 못했습니다</p>
+  if (!settings.data) return null
+  return (
+    <p className={styles.notice}>
+      <span className={settings.data.enabled ? styles.on : styles.off}>
+        {wordTestSummary(settings.data)}
+      </span>
+    </p>
   )
 }
 
@@ -259,6 +279,16 @@ function AcademyBody({ id, data }: { id: number; data: AcademyDetail }) {
         </h2>
         <Link to={`/system/academies/${id}/talk`} className={styles.inlineLink}>
           학생별 켜기·끄기 →
+        </Link>
+      </section>
+
+      <section className={styles.section} aria-labelledby="word-test-title">
+        <h2 id="word-test-title" className={styles.sectionTitle}>
+          단어시험
+        </h2>
+        <WordTestStatus id={id} />
+        <Link to={`/system/academies/${id}/word-test`} className={styles.inlineLink}>
+          단어시험 설정 →
         </Link>
       </section>
 

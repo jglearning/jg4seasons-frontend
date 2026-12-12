@@ -263,6 +263,26 @@
   border: var(--border-control) solid var(--faint);
 }
 
+/* O-05 단어시험 설정 — 반 표가 들어가 만들기 폼(560)보다 넓게 */
+.wideForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 720px;
+}
+
+.classTable th:first-child,
+.classTable td:first-child {
+  width: 44px;
+}
+
+/* 반 표 바로 아래 오류 줄 */
+.classError {
+  margin: var(--space-2) 0 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+
 .mono {
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--tracking-code);
