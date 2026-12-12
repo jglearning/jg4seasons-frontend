@@ -91,6 +91,7 @@ describe('O-05 단어시험 설정', () => {
     expect(screen.getByText('JEY 어학원 · 켜짐 · 스스로 채점 · 반 2개')).toBeInTheDocument()
     expect(enable()).toBeChecked()
     expect(radio('스스로 채점')).toBeChecked()
+    expect(screen.getByText('채점 방식을 바꾸면 새로 내는 시험부터 적용됩니다')).toBeInTheDocument()
     expect(rows()).toEqual([
       ['블루 A', '운영 중', '2명'],
       ['그린 B', '운영 중', '3명'],

@@ -204,16 +204,20 @@ function WordTestForm({
           )}
         </div>
 
-        <RadioGroup
-          legend="채점 방식"
-          options={GRADING_OPTIONS}
-          value={grading}
-          onChange={(next) => {
-            setGrading(next)
-            touched()
-          }}
-          disabled={!enabled}
-        />
+        <div>
+          <RadioGroup
+            legend="채점 방식"
+            options={GRADING_OPTIONS}
+            value={grading}
+            onChange={(next) => {
+              setGrading(next)
+              touched()
+            }}
+            disabled={!enabled}
+          />
+          {/* 서버는 이미 낸 제출을 그때 방식으로 둔다(BE #143) */}
+          <p className={styles.note}>채점 방식을 바꾸면 새로 내는 시험부터 적용됩니다</p>
+        </div>
 
         <section aria-labelledby="word-test-classes-title">
           <h2 id="word-test-classes-title" className={styles.sectionTitle}>
