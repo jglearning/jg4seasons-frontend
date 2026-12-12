@@ -13,7 +13,8 @@ if (new URLSearchParams(window.location.search).get('wordTest') === 'off') {
 }
 
 // 단어시험 허브(#219)가 상태별로 보이게 예시 제출(블랙은 K 코드):
-// 1강 네 영역 표시 끝 · 3강 B는 AI 채점 중 · 5강(오늘) A 표시 끝 + B 표시 대기(D는 문항 없음)
+// 1강 네 영역 표시 끝 · 3강 B는 AI 채점 중 · 4강 B는 AI 채점 끝(AI 결과 화면, #244)
+// · 5강(오늘) A 표시 끝 + B 표시 대기(D는 문항 없음)
 for (const prefix of ['L2-B1', 'K-B1']) {
   seedSelfSubmission(`${prefix}-01`, 'A', [3, 8])
   seedSelfSubmission(`${prefix}-01`, 'B', [7, 14, 21, 28])
