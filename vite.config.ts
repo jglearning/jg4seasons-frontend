@@ -17,7 +17,8 @@ export default defineConfig({
     react(),
     // 홈 화면 추가(#38). 서비스 워커는 앱 껍데기(빌드한 js·css·html)만 미리 받아 둔다.
     // API·음원은 건드리지 않는다(캐시하지 않고 그대로 네트워크) — 오프라인 학습은 2차.
-    // 새 배포는 다음에 열 때 자동으로 바뀐다(autoUpdate). 개발 서버(dev·dev:mock)에서는 꺼져 있다
+    // 새 배포는 온라인이면 앱을 여는 순간 바뀐다(아래 화면 열기 NetworkFirst, #235). 열어 둔 화면은
+    // 그대로이고 다음에 열 때 바뀐다. 개발 서버(dev·dev:mock)에서는 꺼져 있다
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -48,7 +49,28 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html}'],
         // MSW 목 워커(public)가 빌드에 복사돼도 미리 받지 않는다
         globIgnores: ['**/mockServiceWorker.js'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/audio\//],
+        // 화면 열기(navigation)는 미리 받은 index.html 대신 네트워크 먼저(#235). 미리 받은 것을 먼저 쓰면
+        // 배포 뒤 처음 연 화면이 이전 번들로 뜬다(새 워커는 뒤에서 깔리고 열린 화면은 그대로).
+        // 3초 안에 못 받거나 오프라인이면 마지막으로 받은 화면, 그것도 없으면 미리 받은 index.html.
+        // 쓰는 도중에는 다시 불러오지 않는다(듣기·시험이 끊기지 않게)
+        navigateFallback: null,
+        // `/`(홈 화면 앱의 start_url)를 미리 받은 index.html로 바꿔 먼저 답하지 않게
+        directoryIndex: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' &&
+              !url.pathname.startsWith('/api/') &&
+              !url.pathname.startsWith('/audio/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 3,
+              cacheableResponse: { statuses: [200] },
+              precacheFallback: { fallbackURL: 'index.html' },
+            },
+          },
+        ],
       },
     }),
   ],
