@@ -152,13 +152,14 @@ function Photo({
     if (next === null || next === src) setFailed(true)
   }
 
+  // null = 사진 키가 없거나 보기 주소를 주지 않는 저장소(로컬). 보관 기간이 지나 지운 사진은 주소가 오고 열면 실패 → failed(#248)
   if (data.imageUrl === null || failed) {
     return (
       <div className={styles.wordTestPhotoEmpty}>
         <p className={styles.muted}>
           {failed
             ? '답안지 사진을 불러올 수 없습니다. 보관 기간이 지났을 수 있습니다.'
-            : '답안지 사진이 지워졌습니다.'}
+            : '볼 수 있는 답안지 사진이 없습니다.'}
         </p>
       </div>
     )

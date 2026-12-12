@@ -339,9 +339,10 @@ describe('단어시험 제출 상세(AI 채점)', () => {
     ).toBeInTheDocument()
   })
 
-  it('사진이 지워졌으면 안내 글, 사진·링크 없음', async () => {
+  // imageUrl null = 사진 키 없음·로컬 저장소(지운 사진은 주소가 오고 열면 실패 — 아래 보관 기간 안내, #248)
+  it('사진 주소가 없으면(null) 안내 글, 사진·링크 없음', async () => {
     renderAt(detailPath(1, 'B'))
-    expect(await screen.findByText('답안지 사진이 지워졌습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('볼 수 있는 답안지 사진이 없습니다.')).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByRole('table', { name: '문항별 정답과 읽은 글자' })).toBeInTheDocument()
   })
@@ -415,10 +416,12 @@ describe('단어시험 제출 상세(AI 채점)', () => {
     vi.useFakeTimers()
     renderAt(detailPath(1, 'B'))
     let waited = 0
-    while (screen.queryByText('답안지 사진이 지워졌습니다.') === null && waited < 5000) {
+    while (screen.queryByText('볼 수 있는 답안지 사진이 없습니다.') === null && waited < 5000) {
       await vi.advanceTimersByTimeAsync(50)
       waited += 50
     }
+    // 기다리기가 상한에 닿아 끝난 것이 아니라 사진 없는 상세가 그려진 뒤인지
+    expect(screen.getByText('볼 수 있는 답안지 사진이 없습니다.')).toBeInTheDocument()
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(detailCalls).toBe(1)
   })
