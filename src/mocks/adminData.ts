@@ -605,6 +605,25 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     if (user.role !== 'admin') return problem(request, 403, 'FORBIDDEN', '권한이 없습니다')
     return undefined
   }
+  // 반·학생 관리 경로는 교사에게도 열린다(BE #165, ADR 0056) — 교사는 담당 반만, 그 밖의 반·학생은 404
+  type Scope = { role: 'admin' } | { role: 'teacher'; classIds: number[] }
+  const manageScope = (request: Request): Scope | Response => {
+    const user = currentUser()
+    if (!user) return problem(request, 401, 'UNAUTHORIZED', '다시 로그인해 주세요')
+    if (user.role === 'admin') return { role: 'admin' }
+    if (user.role !== 'teacher') return problem(request, 403, 'FORBIDDEN', '권한이 없습니다')
+    return { role: 'teacher', classIds: teachers.find((t) => t.id === user.id)?.classIds ?? [] }
+  }
+  /** 관리자는 학원 전체(반 없는 학생 포함), 교사는 담당 반에 지금 있는 것만 */
+  const inScope = (scope: Scope, classId: number | null) =>
+    scope.role === 'admin' || (classId !== null && scope.classIds.includes(classId))
+  /** 평문 개인 코드가 나가는 경로(등록·카드·여러 명 재발급) — 교사는 진행 중 담당 반만 */
+  const codesAllowed = (scope: Scope, klass: Class) =>
+    scope.role === 'admin' || klass.status === 'active'
+  const notFoundClass = (request: Request) =>
+    problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+  const notFoundStudent = (request: Request) =>
+    problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없어요')
   const validation = (request: Request, errors: Array<{ field: string; message: string }>) =>
     problem(request, 400, 'VALIDATION', '입력값을 확인해 주세요', { errors })
 
@@ -613,6 +632,27 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     http.get('*/api/v1/admin/licenses', async ({ request }) => {
       await delay()
       return adminOnly(request) ?? HttpResponse.json(licenses)
+    }),
+
+    // 고르기 목록(BE #165) — 교사·관리자 모두, 학원 전체
+    http.get('*/api/v1/admin/teachers/options', async ({ request }) => {
+      await delay()
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const items = teachers
+        .filter((t) => t.status === 'active')
+        .map((t) => ({ id: t.id, name: t.name }))
+      return HttpResponse.json<Schemas['TeacherOptionsResponse']>({ items })
+    }),
+
+    http.get('*/api/v1/admin/classes/options', async ({ request }) => {
+      await delay()
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const items = classes
+        .filter((c) => c.status === 'active')
+        .map((c) => ({ id: c.id, name: c.name, level: c.level, season: c.season }))
+      return HttpResponse.json<Schemas['ClassOptionsResponse']>({ items })
     }),
 
     http.get('*/api/v1/admin/teachers', async ({ request }) => {
@@ -676,25 +716,26 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
 
     http.get('*/api/v1/admin/classes', async ({ request }) => {
       await delay()
-      return (
-        adminOnly(request) ??
-        HttpResponse.json<Schemas['ClassListResponse']>({ items: classes, total: classes.length })
-      )
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      // 교사는 담당 반만(끝난 반 포함)
+      const items = classes.filter((c) => inScope(scope, c.id))
+      return HttpResponse.json<Schemas['ClassListResponse']>({ items, total: items.length })
     }),
 
     http.get('*/api/v1/admin/classes/:id', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
-      const found = classes.find((c) => c.id === Number(params.id))
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const found = classes.find((c) => c.id === Number(params.id) && inScope(scope, c.id))
       return found
         ? HttpResponse.json(found)
         : problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
     }),
 
     http.post('*/api/v1/admin/classes', async ({ request }) => {
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const body = await readJson(request)
       const name = String(body.name ?? '').trim()
       const book = LEVEL_SEASON[String(body.bookCode ?? '')]
@@ -725,7 +766,9 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
         studentCount: 0,
       }
       classes.push(created)
-      for (const id of ids(body.teacherIds)) {
+      // 교사가 만든 반은 요청에 없어도 자기를 담당으로(BE #165)
+      const self = scope.role === 'teacher' ? [currentUser()?.id ?? 0] : []
+      for (const id of new Set([...ids(body.teacherIds), ...self])) {
         const teacher = teachers.find((t) => t.id === id)
         if (teacher) teacher.classIds = [...teacher.classIds, created.id].sort((a, b) => a - b)
       }
@@ -734,10 +777,10 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     }),
 
     http.patch('*/api/v1/admin/classes/:id', async ({ request, params }) => {
-      const denied = adminOnly(request)
-      if (denied) return denied
-      const found = classes.find((c) => c.id === Number(params.id))
-      if (!found) return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const found = classes.find((c) => c.id === Number(params.id) && inScope(scope, c.id))
+      if (!found) return notFoundClass(request)
       const body = await readJson(request)
       if (typeof body.name === 'string') {
         const name = body.name.trim()
@@ -764,10 +807,10 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     }),
 
     http.post('*/api/v1/admin/classes/:id/access-code/regenerate', async ({ request, params }) => {
-      const denied = adminOnly(request)
-      if (denied) return denied
-      const found = classes.find((c) => c.id === Number(params.id))
-      if (!found) return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const found = classes.find((c) => c.id === Number(params.id) && inScope(scope, c.id))
+      if (!found) return notFoundClass(request)
       found.accessCode = newAccessCode()
       found.codeIssuedAt = '2026-11-06T11:30:00Z'
       return HttpResponse.json<Schemas['AccessCodeResponse']>({
@@ -780,11 +823,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
 
     http.get('*/api/v1/admin/classes/:id/students', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const classId = Number(params.id)
-      if (!classes.some((c) => c.id === classId))
-        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      if (!classes.some((c) => c.id === classId && inScope(scope, c.id)))
+        return notFoundClass(request)
       // 서버(BE #30)와 같게: 지금 이 반 학생만(퇴원생 빠짐), 이름 순 → 같으면 id 순
       const items = students
         .filter((s) => s.classId === classId && s.status === 'active')
@@ -798,11 +841,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
 
     http.post('*/api/v1/admin/classes/:id/students', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const classId = Number(params.id)
-      if (!classes.some((c) => c.id === classId))
-        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      const target = classes.find((c) => c.id === classId && inScope(scope, c.id))
+      if (!target || !codesAllowed(scope, target)) return notFoundClass(request)
       const body = await readJson(request)
       const list = Array.isArray(body.students) ? (body.students as Record<string, unknown>[]) : []
       if (list.length === 0 || list.length > 50)
@@ -864,9 +907,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       '*/api/v1/admin/classes/:id/students/personal-codes/regenerate',
       async ({ request, params }) => {
         await delay()
-        const denied = adminOnly(request)
-        if (denied) return denied
+        const scope = manageScope(request)
+        if (scope instanceof Response) return scope
         const classId = Number(params.id)
+        const target = classes.find((c) => c.id === classId && inScope(scope, c.id))
+        if (!target || !codesAllowed(scope, target)) return notFoundClass(request)
         const body = await readJson(request)
         const wanted = ids(body.studentIds)
         const targets = students.filter((s) => s.classId === classId && wanted.includes(s.id))
@@ -883,11 +928,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     // 반 카드 보기(5.2, BE #158) — 학원 안 반이면 상태 무관. 응답은 no-store
     http.get('*/api/v1/admin/classes/:id/students/personal-codes', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const classId = Number(params.id)
-      if (!classes.some((c) => c.id === classId))
-        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      const target = classes.find((c) => c.id === classId && inScope(scope, c.id))
+      if (!target || !codesAllowed(scope, target)) return notFoundClass(request)
       return HttpResponse.json<Schemas['PersonalCodeCardsResponse']>(
         { items: mockPersonalCodeCards(classId) },
         { headers: { 'Cache-Control': 'no-store' } },
@@ -896,11 +941,14 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
 
     http.patch('*/api/v1/admin/students/:id', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const student = students.find((s) => s.id === Number(params.id))
-      if (!student) return problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없어요')
+      if (!student || !inScope(scope, student.classId)) return notFoundStudent(request)
       const body = await readJson(request)
+      // 되살리기는 관리자만(교사 404)
+      if (scope.role === 'teacher' && body.status === 'active' && student.status !== 'active')
+        return notFoundStudent(request)
       // 퇴원하면 반 소속을 모두 끝낸다. 되살리기는 상태만(반은 이동으로 — 백엔드 결정 G·L)
       if (body.status === 'inactive' && student.status === 'active') student.classId = null
       if (body.status === 'active' || body.status === 'inactive') student.status = body.status
@@ -911,14 +959,18 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
     // 학원 전체 이름 찾기(5.2, 결정 E) — 퇴원 포함, 이름 순, 최대 50명. class = 지금 반, 없으면 null
     http.post('*/api/v1/admin/students/search', async ({ request }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const body = await readJson(request)
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       if (name === '' || name.length > 30)
         return validation(request, [{ field: 'name', message: '이름은 1~30자' }])
       const items = students
+        // 교사는 담당 반의 지금 소속만(퇴원·다른 반 학생은 안 보임, ADR 0056)
         .filter((s) => s.name.includes(name))
+        .filter(
+          (s) => scope.role === 'admin' || (s.status === 'active' && inScope(scope, s.classId)),
+        )
         .sort((a, b) => (a.name === b.name ? a.id - b.id : a.name < b.name ? -1 : 1))
         .slice(0, 50)
         .map((s): Schemas['StudentSearchItem'] => {
@@ -937,10 +989,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
 
     http.post('*/api/v1/admin/students/:id/move', async ({ request, params }) => {
       await delay()
-      const denied = adminOnly(request)
-      if (denied) return denied
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
       const student = students.find((s) => s.id === Number(params.id))
-      if (!student) return problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없어요')
+      // 담당 아닌 학생 404가 퇴원 409보다 먼저(상태를 드러내지 않음). 옮길 반은 학원 전체
+      if (!student || !inScope(scope, student.classId)) return notFoundStudent(request)
       if (student.status !== 'active')
         return problem(request, 409, 'STUDENT_INACTIVE', '퇴원한 학생은 먼저 되살려 주세요')
       const body = await readJson(request)
