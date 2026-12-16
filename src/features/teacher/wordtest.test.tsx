@@ -432,3 +432,34 @@ describe('단어시험 제출 상세(AI 채점)', () => {
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
   })
 })
+
+// 정답만 보기(#252, BE #163) — 목: (학생 i + 영역 순서) % 3 — 0·1 제출함(submitted) · 2 미제출
+describe('정답만 보기 제출', () => {
+  beforeEach(() => {
+    TEACHER_WORD_TEST_MOCK.gradingMode = 'view'
+  })
+
+  it('T-05 표: "제출함" 알약 링크(완료 모양), 표 아래 정답만 보기 안내, 스스로 채점 안내 없음', async () => {
+    await renderTable()
+    const [s0, s1] = students()
+    expect(cells(s0.name)).toEqual([s0.name, '제출함', '제출함', '미제출'])
+    expect(cells(s1.name)).toEqual([s1.name, '제출함', '미제출', '제출함'])
+    const link = within(rowOf(s0.name)).getAllByRole('link', { name: '제출함' })[0]
+    expect(link).toHaveAttribute('href', detailPath(0, 'A'))
+    expect(within(link).getByText('제출함')).toHaveAttribute('data-status', 'completed')
+    expect(within(region()).getByText(/제출함은 정답만 보기 제출/)).toBeInTheDocument()
+    expect(within(region()).queryByText(/스스로 표시한 것/)).not.toBeInTheDocument()
+  })
+
+  it('상세: "제출함" 알약·점수 없음·사진, 칸별 결과 대신 안내(문항 표 없음)', async () => {
+    renderAt(detailPath(0, 'B'))
+    expect(
+      await screen.findByText('정답만 보기 방식이라 칸별 결과가 없습니다.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('제출함')).toHaveAttribute('data-status', 'completed')
+    expect(screen.queryByText(/ \/ \d+$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('학생 표시 전')).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /답안지 사진/ })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})

@@ -106,15 +106,25 @@ export function WordTestMatrixTable({
 // 범례 — 단어시험 칸. 색 없이도 읽히게 모양과 글자를 같이 보인다.
 // 채점 중·실패는 AI 채점 제출에만 있어 표에 AI 제출이 있을 때만(지금 학원은 스스로 채점)
 export function WordTestLegend({ data }: { data: WordTestMatrix }) {
-  const anyAi = Object.values(data.cells).some((row) =>
-    Object.values(row).some((s) => s.gradingMode === 'ai'),
-  )
+  const anyMode = (mode: string) =>
+    Object.values(data.cells).some((row) => Object.values(row).some((s) => s.gradingMode === mode))
+  const anyAi = anyMode('ai')
+  // 정답만 보기(#252)는 그 제출이 있을 때만
+  const anyView = anyMode('view')
   return (
     <ul className={styles.legend} aria-label="칸 모양 설명">
       <li>
         <span className={styles.scoreSample}>44/48</span>
         점수(누르면 제출 상세)
       </li>
+      {anyView && (
+        <li>
+          <StatusPill status="completed" shape="cell">
+            제출함
+          </StatusPill>
+          정답만 보기 제출(학생이 책에 채점, 점수 없음)
+        </li>
+      )}
       <li>
         <StatusPill status="in_progress" shape="cell">
           표시 대기

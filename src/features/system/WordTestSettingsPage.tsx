@@ -24,6 +24,8 @@ import styles from './System.module.css'
 const GRADING_OPTIONS: RadioOption<WordTestGrading>[] = [
   { value: 'self', label: '스스로 채점', description: '학생이 정답을 보고 틀린 번호를 표시합니다' },
   { value: 'ai', label: 'AI 채점', description: '올린 사진을 AI가 읽어 채점합니다' },
+  // #252, BE #163 — 학생이 책에 채점하고 앱에는 점수가 없다
+  { value: 'view', label: '정답만 보기', description: '사진을 올리면 정답만 보여 줍니다' },
 ]
 
 export function WordTestSettingsPage() {

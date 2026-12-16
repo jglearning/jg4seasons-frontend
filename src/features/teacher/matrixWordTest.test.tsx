@@ -7,7 +7,12 @@ import { mockActiveStudents, resetAdminMock } from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { resetTeacherMock, TEACHER_MOCK } from '../../mocks/teacherData'
-import { resetWordTestMock, teacherSubmissionId, WORD_TEST_MOCK } from '../../mocks/wordTestData'
+import {
+  resetWordTestMock,
+  TEACHER_WORD_TEST_MOCK,
+  teacherSubmissionId,
+  WORD_TEST_MOCK,
+} from '../../mocks/wordTestData'
 import { renderRoutes } from '../../test/render'
 import { classWordTestMatrixQuery, type WordTestMatrix } from './wordTestApi'
 
@@ -301,5 +306,29 @@ describe('T-03 단어시험 탭 — 쿼리 키', () => {
       'A',
       '9-16',
     ])
+  })
+})
+
+// 정답만 보기(#252, BE #163) — 목: Day 1은 AI 채점 그대로, Day 3~5가 정답만 보기(제출함·안 냄)
+describe('T-03 단어시험 탭 — 정답만 보기', () => {
+  it('제출함 칸은 완료 모양 알약 링크, 범례에 "제출함" 줄', async () => {
+    TEACHER_WORD_TEST_MOCK.gradingMode = 'view'
+    renderAt(`${MATRIX}?view=wordTest`)
+    await wordTable()
+    const submitted = screen.getAllByText(/ Reading Day [345] B 철자 쓰기 제출함$/)
+    expect(submitted.length).toBeGreaterThan(0)
+    const pill = submitted[0].parentElement as HTMLElement
+    expect(pill).toHaveAttribute('data-status', 'completed')
+    expect(pill).toHaveTextContent('제출함')
+    expect(pill.closest('a')).not.toBeNull()
+    const legend = screen.getByRole('list', { name: '칸 모양 설명' })
+    expect(within(legend).getByText(/정답만 보기 제출/)).toBeInTheDocument()
+  })
+
+  it('정답만 보기 제출이 없으면 범례에 "제출함" 줄 없음', async () => {
+    renderAt(`${MATRIX}?view=wordTest`)
+    await wordTable()
+    const legend = screen.getByRole('list', { name: '칸 모양 설명' })
+    expect(within(legend).queryByText(/정답만 보기 제출/)).not.toBeInTheDocument()
   })
 })

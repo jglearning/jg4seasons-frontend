@@ -16,6 +16,7 @@ import { MarkView } from './MarkView'
 import { resizeImage } from './resizeImage'
 import { ResultView } from './ResultView'
 import { SelfResultView } from './SelfResultView'
+import { ViewAnswersView } from './ViewAnswersView'
 import {
   answerKeyQuery,
   isSettled,
@@ -36,6 +37,7 @@ import { COPY, POLL_MS, SLOW_MS } from './wordTestCopy'
 // 단어시험 영역 화면(#171 → #219 W-3 → #220 W-4·W-5) — 허브에서 고른 영역(주소 `…/word-test/b`) 하나를
 // 찍어 올리고, 그 뒤는 서버 status로 가른다(주소는 그대로):
 //   confirming(스스로 채점 표시 대기) → 정답 보기·틀린 번호 표시(MarkView, W-4)
+//   submitted(정답만 보기, #252) → 정답만(ViewAnswersView)
 //   graded + 스스로 채점 → 결과(SelfResultView, W-5) / graded + AI 채점 → AI 결과(ResultView, #173)
 //   pending·grading(AI 채점) → 2초마다 조회, failed → 다시 찍기
 // 다시 들어오면 그 영역의 최근 제출(latest)로 이어 간다
@@ -206,6 +208,16 @@ function SubmitBody({ code, section }: { code: string; section: WordTestSection 
     )
   }
 
+  // 정답만 보기(#252): submitted는 view 제출에서만 온다(학생 응답에 gradingMode가 없어 status로 가른다)
+  if (id !== null && status === 'submitted') {
+    return (
+      <>
+        {head('mark')}
+        <ViewAnswersView code={code} section={section} submissionId={id} onRetake={startRetake} />
+      </>
+    )
+  }
+
   if (status === 'graded' && submission !== undefined && submission.score !== null) {
     return (
       <>
@@ -271,11 +283,13 @@ const KNOWN_STATUS = [
   'graded',
   'rejected',
   'failed',
+  'submitted',
 ] as const satisfies readonly WordTestStatus[]
 
 /**
  * 결과·정답 표시가 아닌 status — 채점 중, 실패, 그리고 조회를 멈춘 대기.
- * rejected(2단계)와 모르는 값, 점수 없는 graded(계약 밖)는 나갈 길이 있는 대기 화면으로 받는다
+ * rejected(2단계)와 점수 없는 graded(계약 밖)는 확인 대기 화면, 모르는 값은 방식을 짐작하지 않는
+ * 중립 화면(옛 앱이 새로 생긴 값을 받은 경우, #252) — 둘 다 홈으로 나갈 길이 있다
  */
 function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: () => void }) {
   // 계약에 없는 status는 화면은 대기로 받고 원인을 알 수 있게 기록만(status 글자는 개인정보가 아니다)
@@ -291,8 +305,12 @@ function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: ()
     case 'failed':
       return <FailedView onRetake={onRetake} />
     case 'rejected': // 2단계: 다시 찍기 안내 화면
+    case 'confirming': // 위에서 정답 표시로 간다 — 제출 id가 없을 때만 여기
+    case 'graded':
+      return <HeldView title={COPY.held} detail={COPY.heldDetail} />
+    case 'submitted': // 위에서 정답만 보기로 간다 — 제출 id가 없을 때만 여기
     default:
-      return <HeldView />
+      return <HeldView title={COPY.unknown} detail={COPY.unknownDetail} />
   }
 }
 
@@ -300,17 +318,11 @@ function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: ()
  * 조회를 멈춘 대기 — 지금은 오지 않는 상태의 안전장치. 다시 들어오면 최근 제출을 받아 이어 간다
  * (최근 제출 캐시는 30초 staleTime — 그 안이면 캐시 그대로)
  */
-function HeldView() {
+function HeldView({ title, detail }: { title: string; detail: string }) {
   return (
     <>
       <div className={styles.center}>
-        <StatusPanel
-          icon={ScanText}
-          tone="muted"
-          role="status"
-          title={COPY.held}
-          detail={COPY.heldDetail}
-        />
+        <StatusPanel icon={ScanText} tone="muted" role="status" title={title} detail={detail} />
       </div>
       <div className={styles.actions}>
         <ButtonLink to="/" variant="secondary" block>

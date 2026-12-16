@@ -181,6 +181,10 @@ function Photo({
 }
 
 function Items({ data }: { data: TeacherWordTestDetail }) {
+  // 정답만 보기(#252, BE #163): 학생이 책에 채점해 앱에는 점수·칸별 결과가 없다 — 사진만
+  if (data.gradingMode === 'view' || data.status === 'submitted') {
+    return <p className={styles.notice}>정답만 보기 방식이라 칸별 결과가 없습니다.</p>
+  }
   if (data.gradingMode === 'self') return <SelfItems data={data} />
   if (data.status !== 'graded' || data.score === null) {
     return <p className={styles.notice}>{NOT_GRADED[data.status] ?? NOT_GRADED.confirming}</p>

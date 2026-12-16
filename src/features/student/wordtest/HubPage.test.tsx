@@ -118,6 +118,26 @@ describe('단어시험 회차 허브(W-2)', () => {
     expect(screen.getByText(COPY.hubProgress(3, 1))).toBeInTheDocument()
   })
 
+  // 옛 앱이 다음에 더해진 state를 받은 경우(#252) — 글자 없는 버튼 대신 버튼 없음 + 중립 문구 + 빈 원,
+  // 주 버튼은 다음 줄로 넘어가고 완료로 세지 않는다
+  it('모르는 state는 버튼 없이 중립 문구, 원은 open, 완료로 세지 않음', async () => {
+    const hub = hubOf('not_started', 'not_started', 'done', 'unavailable')
+    server.use(
+      http.get(HUB, () =>
+        HttpResponse.json({
+          sections: hub.sections.map((s, i) => (i === 0 ? { ...s, state: 'mystery' } : s)),
+        }),
+      ),
+    )
+    renderHub()
+    await screen.findByRole('heading', { level: 2, name: '뜻 쓰기' })
+    expect(row('뜻 쓰기')).toHaveTextContent(COPY.hubUnknown)
+    expect(within(row('뜻 쓰기')).queryByRole('link')).not.toBeInTheDocument()
+    expect(circle('뜻 쓰기')).toHaveAttribute('data-state', 'open')
+    expect(isPrimary(rowAction('철자 쓰기'))).toBe(true)
+    expect(screen.getByText(COPY.hubProgress(3, 1))).toBeInTheDocument()
+  })
+
   it('모든 영역이 문항 없음이면 빈 안내', async () => {
     server.use(
       http.get(HUB, () =>

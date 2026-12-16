@@ -111,9 +111,10 @@ function WordTestTable({
       if (row !== undefined) row.cells[section] = s.submission
     }
   }
-  const anySelf = sections.some(({ data }) =>
-    data.students.some((s) => s.submission?.gradingMode === 'self'),
-  )
+  const anyMode = (mode: string) =>
+    sections.some(({ data }) => data.students.some((s) => s.submission?.gradingMode === mode))
+  const anySelf = anyMode('self')
+  const anyView = anyMode('view')
 
   const columns: Column<Row>[] = [
     {
@@ -140,6 +141,11 @@ function WordTestTable({
       {anySelf && (
         <p className={`${styles.muted} ${styles.wordTestNote}`}>
           점수는 학생이 정답을 보고 스스로 표시한 것. 점수·알약을 누르면 제출 상세
+        </p>
+      )}
+      {anyView && (
+        <p className={`${styles.muted} ${styles.wordTestNote}`}>
+          제출함은 정답만 보기 제출. 학생이 책에 채점해 점수 없음, 알약을 누르면 답안지 사진
         </p>
       )}
     </>

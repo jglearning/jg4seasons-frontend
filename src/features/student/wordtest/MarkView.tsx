@@ -31,8 +31,11 @@ type Props = {
   onSaved: (submission: WordTestSubmission) => void
 }
 
-/** 사진 보기 주소는 5분 서명(BE #132) — 화면에 머무는 동안 만료 전에 새 주소를 받는다(#225) */
-const PHOTO_URL_REFRESH_MS = 4 * 60_000
+/**
+ * 사진 보기 주소는 5분 서명(BE #132) — 화면에 머무는 동안 만료 전에 새 주소를 받는다(#225).
+ * 정답만 보기 화면(ViewAnswersView, #252)도 같은 간격
+ */
+export const PHOTO_URL_REFRESH_MS = 4 * 60_000
 
 export function MarkView(props: Props) {
   const answerKey = useQuery({
@@ -188,7 +191,7 @@ function Marking({
  * 내가 올린 사진(W-4 M2) — 가로 가득·높이 200 잘림 + 크게 보기.
  * 못 불러오면 정답 조회를 한 번 다시 받아 새 주소로 바꾸고(만료), 그래도 안 되면 보관 기간 안내(지운 사진, #225)
  */
-function MyPhoto({ src, reload }: { src: string; reload: () => Promise<string | null> }) {
+export function MyPhoto({ src, reload }: { src: string; reload: () => Promise<string | null> }) {
   const [open, setOpen] = useState(false)
   const [retried, setRetried] = useState(false)
   const [expired, setExpired] = useState(false)

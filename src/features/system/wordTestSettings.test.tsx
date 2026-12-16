@@ -120,6 +120,19 @@ describe('O-05 단어시험 설정', () => {
     expect(await within(section).findByText('켜짐 · AI 채점 · 반 2개')).toBeInTheDocument()
   })
 
+  // #252, BE #163
+  it('"정답만 보기"를 골라 저장하면 grading view, 상태 줄도 "정답만 보기"', async () => {
+    const user = await open()
+    expect(screen.getByText('사진을 올리면 정답만 보여 줍니다')).toBeInTheDocument()
+    await user.click(radio('정답만 보기'))
+    await user.click(save())
+
+    expect(await screen.findByText('저장했습니다')).toBeInTheDocument()
+    expect(puts).toEqual([{ enabled: true, grading: 'view', classIds: [12, 13] }])
+    expect(radio('정답만 보기')).toBeChecked()
+    expect(screen.getByText('JEY 어학원 · 켜짐 · 정답만 보기 · 반 2개')).toBeInTheDocument()
+  })
+
   it('켜짐인데 반을 하나도 안 고르면 보내지 않고 안내, 반을 고르면 안내가 사라진다', async () => {
     const user = await open()
     await user.click(classBox('그린 B'))
