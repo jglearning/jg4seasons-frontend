@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { components } from '../../api/generated/schema'
 import { levelSeasonLabel } from '../books'
@@ -71,8 +71,16 @@ export function CodeCards({ title, klass, items }: CodeCardsProps) {
   )
 }
 
-/** 이름·개인 코드 표 */
-export function CodeTable({ caption, items }: { caption: string; items: PersonalCodeItem[] }) {
+/** 이름·개인 코드 표. actions를 주면 줄마다 버튼 칸(반 카드 창: QR·한 장 인쇄) */
+export function CodeTable({
+  caption,
+  items,
+  actions,
+}: {
+  caption: string
+  items: PersonalCodeItem[]
+  actions?: (student: PersonalCodeItem) => ReactNode
+}) {
   const columns: Column<PersonalCodeItem>[] = [
     { key: 'name', header: '이름', cell: (s) => s.name },
     {
@@ -81,6 +89,7 @@ export function CodeTable({ caption, items }: { caption: string; items: Personal
       cell: (s) => <span className={styles.code}>{s.personalCode}</span>,
     },
   ]
+  if (actions) columns.push({ key: 'actions', header: '카드', cell: actions })
   return <Table caption={caption} columns={columns} rows={items} rowKey={(s) => s.id} />
 }
 
@@ -94,49 +103,91 @@ export function PrintSheets({ groups, cards }: { groups: CardGroup[]; cards: Car
 }
 
 function Sheet({ group: { klass, items }, qr }: { group: CardGroup; qr: QrLibrary }) {
-  const level = levelSeasonLabel(klass.level.code, klass.season)
   return (
-    // 칸(점선 = 자르는 선) 안에 카드. 왼쪽 열은 글자, 오른쪽 위는 QR(#38 — 찍으면 두 코드가 채워진 S-01).
-    // 레벨 칩 색은 반 응답의 level.colorHex(값이 이상하면 기본 ink)
+    // 칸(점선 = 자르는 선) 안에 카드. 레벨 칩 색은 반 응답의 level.colorHex(값이 이상하면 기본 ink)
     <div className={styles.sheet} aria-hidden="true" {...levelProps(klass.level.colorHex)}>
       {items.map((s) => (
         <div key={s.id} className={styles.cell}>
-          <div className={styles.card}>
-            <div className={styles.main}>
-              <div className={styles.top}>
-                <span className={styles.service}>{SERVICE_NAME}</span>
-                <span className={styles.chip}>{level}</span>
-              </div>
-              <p className={styles.classLine}>{klass.name}</p>
-              <p className={styles.name}>{s.name}</p>
-              <dl className={styles.codes}>
-                <div className={styles.codeBox}>
-                  <dt>가입 코드</dt>
-                  <dd>{klass.accessCode}</dd>
-                </div>
-                <div className={styles.codeBox}>
-                  <dt>개인 코드</dt>
-                  <dd>{s.personalCode}</dd>
-                </div>
-              </dl>
-              <p className={styles.site}>{SITE}</p>
-              {/* 카드 사진이 곧 두 코드다(ADR 0033) — 퍼뜨리지 않게(#72) */}
-              <p className={styles.warn}>카드 사진은 남에게 보내지 마세요</p>
-            </div>
-            {qr.status === 'ready' && (
-              <div className={styles.qr}>
-                <QrSvg
-                  className={styles.qrImage}
-                  create={qr.create}
-                  text={qrJoinUrl(window.location.origin, klass.accessCode, s.personalCode)}
-                />
-                {/* 카드 QR은 자동으로 들어가지 않는다 — 찍은 뒤 "들어가기"를 한 번(ADR 0033, #72) */}
-                <p className={styles.qrNote}>찍고 &apos;들어가기&apos;를 눌러요</p>
-              </div>
-            )}
-          </div>
+          <StudentCard klass={klass} student={s} qr={qr} />
         </div>
       ))}
+    </div>
+  )
+}
+
+/**
+ * 한 학생 카드를 화면에(반 카드 창의 "QR" — 학생이 교사 화면을 폰으로 찍는다). 인쇄 카드와 같은 모양,
+ * 화면에서는 키워서 보인다. QR은 읽어 줄 이름을 붙인다(인쇄 카드는 장식)
+ */
+export function StudentCardOnScreen({
+  klass,
+  student,
+  qr,
+}: {
+  klass: CardClass
+  student: PersonalCodeItem
+  qr: QrLibrary
+}) {
+  return (
+    <div className={styles.screenCard} {...levelProps(klass.level.colorHex)}>
+      <StudentCard
+        klass={klass}
+        student={student}
+        qr={qr}
+        qrLabel={`${student.name} 입장 QR 코드`}
+      />
+    </div>
+  )
+}
+
+/** 카드 한 장: 왼쪽 열은 글자, 오른쪽 위는 QR(#38 — 찍으면 두 코드가 채워진 S-01) */
+function StudentCard({
+  klass,
+  student: s,
+  qr,
+  qrLabel,
+}: {
+  klass: CardClass
+  student: PersonalCodeItem
+  qr: QrLibrary
+  qrLabel?: string
+}) {
+  const level = levelSeasonLabel(klass.level.code, klass.season)
+  return (
+    <div className={styles.card}>
+      <div className={styles.main}>
+        <div className={styles.top}>
+          <span className={styles.service}>{SERVICE_NAME}</span>
+          <span className={styles.chip}>{level}</span>
+        </div>
+        <p className={styles.classLine}>{klass.name}</p>
+        <p className={styles.name}>{s.name}</p>
+        <dl className={styles.codes}>
+          <div className={styles.codeBox}>
+            <dt>가입 코드</dt>
+            <dd>{klass.accessCode}</dd>
+          </div>
+          <div className={styles.codeBox}>
+            <dt>개인 코드</dt>
+            <dd>{s.personalCode}</dd>
+          </div>
+        </dl>
+        <p className={styles.site}>{SITE}</p>
+        {/* 카드 사진이 곧 두 코드다(ADR 0033) — 퍼뜨리지 않게(#72) */}
+        <p className={styles.warn}>카드 사진은 남에게 보내지 마세요</p>
+      </div>
+      {qr.status === 'ready' && (
+        <div className={styles.qr}>
+          <QrSvg
+            className={styles.qrImage}
+            create={qr.create}
+            text={qrJoinUrl(window.location.origin, klass.accessCode, s.personalCode)}
+            label={qrLabel}
+          />
+          {/* 카드 QR은 자동으로 들어가지 않는다 — 찍은 뒤 "들어가기"를 한 번(ADR 0033, #72) */}
+          <p className={styles.qrNote}>찍고 &apos;들어가기&apos;를 눌러요</p>
+        </div>
+      )}
     </div>
   )
 }
