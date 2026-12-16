@@ -22,6 +22,8 @@ export const COPY = {
     GUIDE_FIRST[section],
     '책을 눌러 펴고 위에서 찍어요',
     '한 쪽만 나오게 찍어요',
+    // 정답만 보기(#252)는 정답을 본 뒤 책에 채점한다 — 촬영 화면은 방식을 몰라 모든 방식에
+    '채점하기 전에 찍어요',
   ],
   photoUse: '올린 사진은 AI 채점 기능을 준비하는 데 쓰여요',
   take: '답안지 찍기',
@@ -87,6 +89,10 @@ export const COPY = {
   retakeGo: '다시 찍기',
   retakeCancel: '취소',
   selfNote: '지금은 스스로 채점이에요. AI 채점은 준비 중이에요',
+  // 정답만 보기(#252, BE #163) — 표시·점수 없음
+  viewGuide: '정답을 보고 책에 채점해요',
+  viewEmpty: '정답이 아직 없어요',
+  viewEmptyDetail: '나중에 다시 와서 봐요',
   // 회차 허브(W-2, #219)
   hubTitle: '단어시험',
   hubProgress: (total: number, done: number) => `${total}영역 중 ${done}영역 완료`,
@@ -94,12 +100,14 @@ export const COPY = {
   hubEmpty: '이 회차에는 단어시험이 없어요',
   hubTake: '사진 찍기',
   hubMark: '정답 보고 표시하기',
+  hubView: '정답 보기',
   hubState: {
     not_started: '아직 안 냈어요',
     awaiting_mark: '사진 냈어요 · 표시 전',
     done: '표시 끝',
     grading: '채점 중',
     retake: '다시 찍어 주세요',
+    submitted: '사진 냈어요',
     unavailable: '',
   } satisfies Record<WordTestHubState, string>,
   /** 계약 밖 허브 state(#252) — 버튼 없이 이 줄만 */

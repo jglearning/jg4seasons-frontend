@@ -107,6 +107,8 @@ const CIRCLE: Record<WordTestHubState, NumberCircleState> = {
   done: 'done',
   grading: 'open',
   retake: 'open',
+  // 정답만 보기 제출(#252)은 채점 없이 끝 — 완료와 같은 원
+  submitted: 'done',
   unavailable: 'lockedSoft',
 }
 
@@ -172,6 +174,8 @@ function actionOf(state: WordTestHubState): string | null {
       return COPY.openResult
     case 'retake':
       return COPY.retake
+    case 'submitted':
+      return COPY.hubView
     case 'grading':
     case 'unavailable':
     default:

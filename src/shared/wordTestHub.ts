@@ -50,8 +50,12 @@ export function openSections(hub: WordTestHub): WordTestHubSection[] {
   return hub.sections.filter((s) => s.state !== 'unavailable')
 }
 
-/** "n영역 중 m영역 완료" — n = 문항 있는 영역 수, m = 그중 서버 state가 done인 수 */
+/**
+ * "n영역 중 m영역 완료" — n = 문항 있는 영역 수, m = 그중 서버 state가 done(채점 끝)이거나
+ * submitted(정답만 보기 제출, 채점 없이 끝 — BE #163)인 수
+ */
 export function hubProgress(hub: WordTestHub): { total: number; done: number } {
   const open = openSections(hub)
-  return { total: open.length, done: open.filter((s) => s.state === 'done').length }
+  const finished = open.filter((s) => s.state === 'done' || s.state === 'submitted')
+  return { total: open.length, done: finished.length }
 }

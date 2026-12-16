@@ -435,6 +435,16 @@
   outline-offset: -4px;
 }
 
+/* 정답만 보기(#252) — markRow와 같은 줄 모양, 누를 수 없음 */
+.viewRow {
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .markState {
   flex: none;
   display: inline-flex;

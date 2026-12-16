@@ -126,7 +126,7 @@ async function pickPhoto() {
 }
 
 describe('찍기 화면', () => {
-  it('처음 들어오면 머리 줄·안내 세 줄·찍기 버튼, 카메라 입력은 뒤쪽 카메라 사진만', async () => {
+  it('처음 들어오면 머리 줄·안내 네 줄(넷째 "채점하기 전에 찍어요")·찍기 버튼, 카메라 입력은 뒤쪽 카메라 사진만', async () => {
     renderRoutes(routes, { initialEntries: [PATH] })
     expect(
       await screen.findByRole('heading', { name: COPY.submitTitle('철자 쓰기') }),
@@ -134,6 +134,10 @@ describe('찍기 화면', () => {
     expect(screen.getByText(CODE)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: COPY.take })).toBeEnabled()
     for (const line of COPY.guide('B')) expect(screen.getByText(line)).toBeInTheDocument()
+    // 정답만 보기(#252)는 정답을 본 뒤 책에 채점 — 방식을 모르는 촬영 화면은 늘 이 줄
+    const guide = within(screen.getByRole('list'))
+    expect(guide.getAllByRole('listitem')).toHaveLength(4)
+    expect(guide.getAllByRole('listitem')[3]).toHaveTextContent('채점하기 전에 찍어요')
     expect(screen.getByText(COPY.photoUse)).toBeInTheDocument()
     expect(input()).toHaveAttribute('accept', 'image/*')
     expect(input()).toHaveAttribute('capture', 'environment')

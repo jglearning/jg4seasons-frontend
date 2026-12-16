@@ -16,6 +16,7 @@ import { MarkView } from './MarkView'
 import { resizeImage } from './resizeImage'
 import { ResultView } from './ResultView'
 import { SelfResultView } from './SelfResultView'
+import { ViewAnswersView } from './ViewAnswersView'
 import {
   answerKeyQuery,
   isSettled,
@@ -36,6 +37,7 @@ import { COPY, POLL_MS, SLOW_MS } from './wordTestCopy'
 // 단어시험 영역 화면(#171 → #219 W-3 → #220 W-4·W-5) — 허브에서 고른 영역(주소 `…/word-test/b`) 하나를
 // 찍어 올리고, 그 뒤는 서버 status로 가른다(주소는 그대로):
 //   confirming(스스로 채점 표시 대기) → 정답 보기·틀린 번호 표시(MarkView, W-4)
+//   submitted(정답만 보기, #252) → 정답만(ViewAnswersView)
 //   graded + 스스로 채점 → 결과(SelfResultView, W-5) / graded + AI 채점 → AI 결과(ResultView, #173)
 //   pending·grading(AI 채점) → 2초마다 조회, failed → 다시 찍기
 // 다시 들어오면 그 영역의 최근 제출(latest)로 이어 간다
@@ -206,6 +208,16 @@ function SubmitBody({ code, section }: { code: string; section: WordTestSection 
     )
   }
 
+  // 정답만 보기(#252): submitted는 view 제출에서만 온다(학생 응답에 gradingMode가 없어 status로 가른다)
+  if (id !== null && status === 'submitted') {
+    return (
+      <>
+        {head('mark')}
+        <ViewAnswersView code={code} section={section} submissionId={id} onRetake={startRetake} />
+      </>
+    )
+  }
+
   if (status === 'graded' && submission !== undefined && submission.score !== null) {
     return (
       <>
@@ -271,6 +283,7 @@ const KNOWN_STATUS = [
   'graded',
   'rejected',
   'failed',
+  'submitted',
 ] as const satisfies readonly WordTestStatus[]
 
 /**
@@ -295,6 +308,7 @@ function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: ()
     case 'confirming': // 위에서 정답 표시로 간다 — 제출 id가 없을 때만 여기
     case 'graded':
       return <HeldView title={COPY.held} detail={COPY.heldDetail} />
+    case 'submitted': // 위에서 정답만 보기로 간다 — 제출 id가 없을 때만 여기
     default:
       return <HeldView title={COPY.unknown} detail={COPY.unknownDetail} />
   }

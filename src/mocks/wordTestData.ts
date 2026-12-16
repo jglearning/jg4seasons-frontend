@@ -20,6 +20,7 @@ import { buildWords } from './wordData'
 
 type WordTestLessons = components['schemas']['WordTestLessons']
 type AnswerKeyResponse = components['schemas']['AnswerKeyResponse']
+type GradingMode = NonNullable<WordTestHub['sections'][number]['gradingMode']>
 
 type Helpers = {
   problem: (
@@ -45,8 +46,11 @@ const DEFAULTS = {
   noSheetCodes: ['L2-B1-02', 'K-B1-02'] as readonly string[],
   /** 학원 기능(features.wordTest·허용 반) — false면 학생 단어시험 요청이 모두 404 FEATURE_DISABLED(#227) */
   featureEnabled: true,
-  /** 학원 채점 방식(BE #124): self면 제출이 202 confirming(다시 조회해도 그대로), ai면 pending → graded */
-  gradingMode: 'self' as 'self' | 'ai',
+  /**
+   * 학원 채점 방식(BE #124·#163): self면 제출이 202 confirming(다시 조회해도 그대로), ai면 pending → graded,
+   * view면 202 submitted(정답만 보기 — 채점 없이 끝남)
+   */
+  gradingMode: 'self' as GradingMode,
   /** 회차별 문항 없는 영역 — 허브 unavailable, 최근 제출·제출 404(W-2 ② "D 문항 없음" 확인용) */
   missingSections: {
     'L2-B1-05': ['D'],
@@ -65,7 +69,7 @@ export const WORD_TEST_MOCK = {
 type Stored = {
   submission: WordTestSubmission
   polls: number
-  mode: 'self' | 'ai'
+  mode: GradingMode
   imageKey: string | null
 }
 
@@ -203,7 +207,26 @@ export function seedSelfSubmission(
   return id
 }
 
-type HubState = 'not_started' | 'awaiting_mark' | 'grading' | 'done' | 'retake'
+/** dev:mock·테스트용 정답만 보기 제출(BE #163) — 처음부터 submitted, 점수·items 없음 */
+export function seedViewSubmission(lessonCode: string, section: WordTestSection) {
+  const id = nextId++
+  const submission: WordTestSubmission = {
+    id,
+    lessonCode,
+    section,
+    attemptNo: 1,
+    status: 'submitted',
+    score: null,
+    total: mockItemTotal(lessonCode, section),
+    submittedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    gradedAt: null,
+  }
+  submissions.set(id, { submission, polls: 0, mode: 'view', imageKey: null })
+  latest.set(`${lessonCode}:${section}`, id)
+  return id
+}
+
+type HubState = 'not_started' | 'awaiting_mark' | 'grading' | 'done' | 'retake' | 'submitted'
 
 /** 허브 영역 상태 — 그 영역의 가장 최근 제출 하나로(BE #128) */
 function hubStateOf(status: WordTestSubmission['status']): HubState {
@@ -218,6 +241,8 @@ function hubStateOf(status: WordTestSubmission['status']): HubState {
     case 'failed':
     case 'rejected':
       return 'retake'
+    case 'submitted':
+      return 'submitted'
   }
 }
 
@@ -304,8 +329,8 @@ function view(stored: Stored): WordTestSubmission {
 
 function advance(stored: Stored) {
   const s = stored.submission
-  // 스스로 채점은 서버가 혼자 넘어가지 않는다(학생이 표시를 저장해야 graded)
-  if (stored.mode === 'self' || s.status === 'graded' || s.status === 'failed') return
+  // 스스로 채점은 서버가 혼자 넘어가지 않는다(학생이 표시를 저장해야 graded), 정답만 보기는 submitted에서 끝
+  if (stored.mode !== 'ai' || s.status === 'graded' || s.status === 'failed') return
   stored.polls += 1
   if (stored.polls >= WORD_TEST_MOCK.gradedAtPoll) {
     const items = studentItems(s.total)
@@ -422,7 +447,7 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
         lessonCode,
         section,
         attemptNo: count + 1,
-        status: mode === 'self' ? 'confirming' : 'pending',
+        status: mode === 'self' ? 'confirming' : mode === 'view' ? 'submitted' : 'pending',
         score: null,
         total: mockItemTotal(lessonCode, section),
         submittedAt: new Date().toISOString(),
@@ -505,14 +530,14 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
       return HttpResponse.json<WordTestHub>({ sections })
     }),
 
-    // 정답 조회(BE #124, 사진 주소 BE #132) — 스스로 채점 제출만(AI 제출 409 NOT_SELF_GRADING)
+    // 정답 조회(BE #124, 사진 주소 BE #132) — 스스로 채점·정답만 보기 제출(AI 제출 409 NOT_SELF_GRADING, BE #163)
     http.get('*/api/v1/word-tests/submissions/:id/answer-key', async ({ request, params }) => {
       await delay()
       const denied = studentOnly(request)
       if (denied) return denied
       const stored = submissions.get(Number(params.id))
       if (stored === undefined) return problem(request, 404, 'NOT_FOUND', '제출을 찾을 수 없어요')
-      if (stored.mode !== 'self')
+      if (stored.mode === 'ai')
         return problem(request, 409, 'NOT_SELF_GRADING', '스스로 채점 제출이 아니에요')
       const { id, section, total } = stored.submission
       const imageUrl =
@@ -563,6 +588,7 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
 // 채점 방식(gradingMode, 기본 self)에 따라 학생마다 결과를 섞는다(재원 학생 id 순 i):
 // - self: (i + 영역 순서) % 5 — 0 표시 끝 · 1 표시 끝(2번 고침) · 2 표시 대기 · 3 표시 끝(사진 지워짐) · 4 미제출
 // - ai: B 영역만(A·C·D는 404) i % 5 — 0 완료 · 1 완료(사진 지워짐) · 2 채점 중 · 3 실패 · 4 미제출
+// - view(정답만 보기, BE #163): (i + 영역 순서) % 3 — 0·1 제출함 · 2 미제출
 
 const MOCK_ANSWER_SHEET = '/mock-image/answer-sheet.svg'
 
@@ -573,7 +599,7 @@ export const TEACHER_WORD_TEST_MOCK = {
   /** 사진 보기 주소 — 테스트가 바꿔 "새 서명 주소"를 흉내 내고 resetWordTestMock이 되돌린다(#225) */
   image: MOCK_ANSWER_SHEET as string,
   /** 교사 목 채점 방식 — 테스트가 바꾸고 resetWordTestMock이 self로 되돌린다 */
-  gradingMode: 'self' as 'self' | 'ai',
+  gradingMode: 'self' as GradingMode,
   /** 스스로 채점 표시 끝 제출의 틀린 번호(문항 수를 넘는 번호는 뺀다) */
   wrongNos: [7, 14, 21, 28] as readonly number[],
 }
@@ -617,7 +643,7 @@ const lessonNumber = (lessonCode: string) => Number(/(\d+)$/.exec(lessonCode)?.[
  * 회차별 채점 방식 — 1회차는 스스로 채점으로 바꾸기 전 AI 채점 제출(T-03 탭에서 채점 중·실패 칸 확인용, #229).
  * 그 밖은 TEACHER_WORD_TEST_MOCK.gradingMode
  */
-function teacherModeOf(lessonCode: string): 'self' | 'ai' {
+function teacherModeOf(lessonCode: string): GradingMode {
   return lessonNumber(lessonCode) === 1 ? 'ai' : TEACHER_WORD_TEST_MOCK.gradingMode
 }
 
@@ -661,6 +687,20 @@ export function teacherSubmission(
       items: marked ? selfItems(section, total, wrongNos) : undefined,
       markEditCount: !marked ? null : kind === 'markedEdited' ? 2 : 0,
       imageUrl: kind === 'markedNoImage' ? null : TEACHER_WORD_TEST_MOCK.image,
+    }
+  }
+  if (mode === 'view') {
+    // 정답만 보기(BE #163): (i + 영역 순서) % 3 — 0·1 제출함 · 2 미제출. 점수·items 없음
+    if ((studentIndex + SECTIONS.indexOf(section)) % 3 === 2) return null
+    return {
+      ...base,
+      status: 'submitted' as const,
+      score: null,
+      total: mockItemTotal(lessonCode, section),
+      gradedAt: null,
+      items: undefined,
+      markEditCount: null,
+      imageUrl: TEACHER_WORD_TEST_MOCK.image,
     }
   }
   const kind = AI_KINDS[studentIndex % AI_KINDS.length]
