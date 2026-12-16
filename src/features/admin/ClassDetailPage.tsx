@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { errorMessage } from '../../shared/errorMessage'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { CheckboxGroup } from '../../shared/ui/CheckboxGroup'
@@ -10,7 +10,7 @@ import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import {
   classQuery,
   regenerateAccessCode,
-  teachersQuery,
+  teacherOptionsQuery,
   updateClass,
   type AdminClass,
   type ClassStatus,
@@ -20,6 +20,7 @@ import { ADMIN_COPY } from './adminCopy'
 import { bookLabel } from '../../shared/books'
 import { CLASS_STATUS_OPTIONS, classStatusLabel, koreaDateTime, weekdaysText } from './format'
 import { useSubmit } from '../../shared/useSubmit'
+import { useManager } from './useManager'
 import styles from './Admin.module.css'
 
 // A-01 반 상세(GET·PATCH /admin/classes/{id}, 가입 코드 재발급 ADM-03).
@@ -130,7 +131,9 @@ function AccessCode({ data }: { data: AdminClass }) {
 
 function ClassForm({ data }: { data: AdminClass }) {
   const queryClient = useQueryClient()
-  const teachers = useQuery(teachersQuery)
+  const navigate = useNavigate()
+  const teachers = useQuery(teacherOptionsQuery)
+  const { isAdmin, self } = useManager()
   const [name, setName] = useState(data.name)
   const [status, setStatus] = useState<ClassStatus>(data.status)
   const [allowFuture, setAllowFuture] = useState(data.allowFutureLessons)
@@ -148,6 +151,16 @@ function ClassForm({ data }: { data: AdminClass }) {
     if (allowFuture !== data.allowFutureLessons) body.allowFutureLessons = allowFuture
     if (!sameIds(teacherIds, assigned)) body.teacherIds = [...teacherIds].sort((a, b) => a - b)
     if (Object.keys(body).length === 0) return
+    if (leavingSelf) {
+      // 저장 뒤 이 반은 404 — 반 관리 목록으로(넘어가기 전 다시 보내지 않게 잠금 유지)
+      const left = await submit.run(() => updateClass(data.id, body), { lockOnSuccess: true })
+      if (left === undefined) return
+      // 화면을 먼저 떠난 뒤 이 반 캐시를 지운다(떠나기 전에 지우면 다시 받아 404)
+      await navigate('/admin/classes')
+      queryClient.removeQueries({ queryKey: classQuery(data.id).queryKey })
+      void queryClient.invalidateQueries({ queryKey: ['admin'] })
+      return
+    }
     const updated = await submit.run(() => updateClass(data.id, body))
     if (updated === undefined) return
     queryClient.setQueryData(classQuery(data.id).queryKey, updated)
@@ -155,13 +168,17 @@ function ClassForm({ data }: { data: AdminClass }) {
     setSaved(true)
   }
 
-  // 새로 넣을 수 있는 교사는 활성만. 이미 담당인 교사는 비활성이어도 목록에 남긴다(서버가 그대로 받음)
-  const teacherOptions = (teachers.data?.items ?? [])
-    .filter((t) => t.status === 'active' || assigned.includes(t.id))
-    .map((t) => ({
-      value: t.id,
-      label: t.status === 'active' ? t.name : `${t.name}(비활성)`,
-    }))
+  // 고르기 목록은 활성 교사·관리자만 온다(BE #165). 이미 담당인데 목록에 없는 교사(비활성)는 반 정보의 이름으로 남긴다(서버가 그대로 받음)
+  const active = teachers.data?.items ?? []
+  const teacherOptions = [
+    ...active.map((t) => ({ value: t.id, label: t.name })),
+    ...data.teachers
+      .filter((t) => !active.some((a) => a.id === t.id))
+      .map((t) => ({ value: t.id, label: `${t.name}(비활성)` })),
+  ]
+  // 교사가 담당에서 자기를 빼면 저장 뒤 이 반에 다시 못 들어온다(서버 404)
+  const leavingSelf =
+    !isAdmin && self !== undefined && assigned.includes(self.id) && !teacherIds.includes(self.id)
   const generalError = submit.formError(FIELDS)
 
   return (
@@ -205,6 +222,11 @@ function ClassForm({ data }: { data: AdminClass }) {
           empty={teachers.data ? '활성 교사가 없습니다' : '교사 목록 불러오는 중'}
           error={submit.fieldError('teacherIds')}
         />
+        {leavingSelf && (
+          <p className={styles.notice} role="status">
+            저장하면 이 반이 내 목록에서 사라짐. 되돌리려면 관리자에게 요청해야 함
+          </p>
+        )}
         {generalError && (
           <p className={styles.formError} role="alert">
             {generalError}

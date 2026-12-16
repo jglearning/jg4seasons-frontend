@@ -66,18 +66,20 @@ describe('교사·관리자 틀과 관리자만', () => {
     expect(screen.getByText('박원장 · 관리자')).toBeInTheDocument()
   })
 
-  it('교사가 주소로 들어오면 안내만 — 관리 메뉴도 없다', async () => {
-    setMockSession('teacher')
-    renderAt('/admin/classes')
+  it.each(['/admin/teachers', '/admin/dashboard', '/admin/licenses', '/admin/roster-import'])(
+    '교사가 관리자 전용 주소(%s)로 들어오면 안내만. 메뉴는 반 목록·반 관리·학생 관리(TCH-11)',
+    async (path) => {
+      setMockSession('teacher')
+      renderAt(path)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('관리자만 볼 수 있는 화면입니다')
-    expect(
-      within(menu())
-        .getAllByRole('link')
-        .map((l) => l.textContent),
-    ).toEqual(['반 목록'])
-    expect(screen.queryByRole('heading', { name: '반 관리' })).not.toBeInTheDocument()
-  })
+      expect(await screen.findByRole('alert')).toHaveTextContent('관리자만 볼 수 있는 화면입니다')
+      expect(
+        within(menu())
+          .getAllByRole('link')
+          .map((l) => l.textContent),
+      ).toEqual(['반 목록', '반 관리', '학생 관리'])
+    },
+  )
 })
 
 describe('A-01 반 관리', () => {

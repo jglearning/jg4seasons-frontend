@@ -42,6 +42,21 @@ export function regenerateAccessCode(id: number) {
 export type AdminClass = Awaited<ReturnType<typeof createClass>>
 export type ClassStatus = AdminClass['status']
 
+// ── 고르기 목록(BE #165) — 교사·관리자 모두, 학원 전체 ──
+// 교사에게 classesQuery는 담당 반만 오므로, 다른 반으로 옮기기·담당 교사 고르기는 이 목록으로
+
+/** 학원의 진행 중 반(학생 이동 대상) */
+export const classOptionsQuery = queryOptions({
+  queryKey: ['admin', 'classes', 'options'],
+  queryFn: () => unwrap(api.GET('/api/v1/admin/classes/options')),
+})
+
+/** 활성 교사·관리자(담당 교사 고르기) */
+export const teacherOptionsQuery = queryOptions({
+  queryKey: ['admin', 'teachers', 'options'],
+  queryFn: () => unwrap(api.GET('/api/v1/admin/teachers/options')),
+})
+
 // ── 교재 사용권(7.5, BE #48) — 보기만. 바꾸기는 운영자(O-03) ──
 
 export const licensesQuery = queryOptions({
