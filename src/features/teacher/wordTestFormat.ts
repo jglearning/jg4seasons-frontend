@@ -17,6 +17,8 @@ const STATUS: Record<TeacherWordTestStatus, Look> = {
   confirming: { status: 'in_progress', text: '확인 중' },
   // 2단계 상태 — 지금은 오지 않는다
   rejected: { status: 'in_progress', text: '확인 중' },
+  // 정답만 보기 제출(#252, BE #163) — 채점 없이 끝난 상태라 완료 모양(회색 open은 "미제출"과 헷갈림)
+  submitted: { status: 'completed', text: '제출함' },
 }
 
 /** 스스로 채점 제출의 학생 표시 대기(confirming) */
