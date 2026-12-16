@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { ApiError } from '../../api/errors'
+import { ApiError, NetworkError } from '../../api/errors'
 import { logout, meQuery } from '../../api/session'
 import { homePathFor } from '../../shared/roleHome'
 import { errorMessage, NETWORK_MESSAGE, type Copy } from '../../shared/errorMessage'
@@ -470,7 +470,7 @@ export function EntryPage() {
       if (run !== logoutRun.current) return
       loggingOut.current = false
       if (!mounted.current) return
-      if (error instanceof TypeError || isTimeout(error)) {
+      if (error instanceof NetworkError || isTimeout(error)) {
         setLogoutState('offline')
         return
       }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import QRCode from 'qrcode'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InitialEntry } from 'react-router'
-import { ApiError } from '../../api/errors'
+import { ApiError, NetworkError } from '../../api/errors'
 import { renderRoutes } from '../../test/render'
 import { CodeCardsAction, type CardLookupItem } from './CodeCardsDialog'
 
@@ -309,7 +309,7 @@ describe('반 학생 카드 보기 창', () => {
     await user.click(within(dialog).getByRole('button', { name: '닫기' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    load.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    load.mockRejectedValueOnce(new NetworkError(new TypeError('Failed to fetch')))
     await user.click(screen.getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' }))
     await user.click(screen.getByRole('button', { name: '번호 보기' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()

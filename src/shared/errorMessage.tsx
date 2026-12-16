@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ApiError, isTimeout } from '../api/errors'
+import { ApiError, isTimeout, NetworkError } from '../api/errors'
 
 // 요청 실패를 화면 문구로(모든 화면 공용). 순서: 화면이 정한 code별 문구 → LOCKED의 해제 시각(until) →
 // Problem Details의 title(+ detail) → 연결 실패 → 그 밖. 화면별 문구(Copy)는 각 기능 폴더에 둔다
@@ -49,8 +49,8 @@ export function errorMessage(error: unknown, copy: Copy = {}): ReactNode {
   }
   // 원인을 찾을 수 있게 남긴다. 요청 값(개인 코드·비밀번호)은 오류 객체에 들어 있지 않다
   console.error(error)
-  // fetch 연결 실패는 TypeError로 온다(코드 실수의 TypeError도 여기로 오지만 위에서 기록된다)
-  if (error instanceof TypeError) return NETWORK_MESSAGE
+  // 서버에 닿지 못한 요청만 연결 문구(authFetch가 감싼 NetworkError, #253). 코드 실수의 TypeError는 "잠시 후"
+  if (error instanceof NetworkError) return NETWORK_MESSAGE
   return '잠시 후 다시 시도해 주세요'
 }
 

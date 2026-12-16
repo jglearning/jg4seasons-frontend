@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../api/errors'
-import { errorMessage, type Copy } from './errorMessage'
+import { ApiError, NetworkError } from '../api/errors'
+import { errorMessage, NETWORK_MESSAGE, type Copy } from './errorMessage'
 
 const COPY: Copy = { unlockAt: (time) => `${time}부터 다시 할 수 있어요` }
 
@@ -51,6 +51,20 @@ describe('errorMessage — LOCKED 해제 시각', () => {
       isProblem: true,
     })
     expect(shown(error)).toBe('너무 많이 시도했어요1분 뒤에 다시 시도해 주세요')
+  })
+})
+
+describe('errorMessage — 연결 실패와 코드 오류(#253)', () => {
+  it('서버에 닿지 못한 요청(NetworkError)은 인터넷 연결 문구', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(shown(new NetworkError(new TypeError('Failed to fetch')))).toBe(NETWORK_MESSAGE)
+  })
+
+  it('그 밖의 TypeError(코드 실수)는 연결 문구 대신 "잠시 후 다시" + 기록', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bug = new TypeError("Cannot read properties of undefined (reading 'items')")
+    expect(shown(bug)).toBe('잠시 후 다시 시도해 주세요')
+    expect(logged).toHaveBeenCalledWith(bug)
   })
 })
 

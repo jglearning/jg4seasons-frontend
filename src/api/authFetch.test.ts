@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../mocks/node'
 import { createAuthFetch, GET_TIMEOUT_MS } from './authFetch'
+import { NetworkError } from './errors'
 
 const ORIGIN = 'http://localhost:3000'
 const url = (path: string) => `${ORIGIN}${path}`
@@ -33,6 +34,47 @@ describe('authFetch — CSRF', () => {
 
     expect(seen.GET).toBeNull()
     expect(seen.POST).toBe('t1')
+  })
+})
+
+// 서버에 닿지 못한 요청은 NetworkError(#253) — 화면이 코드 실수의 TypeError와 구분해 "인터넷 연결" 안내를 한다
+describe('authFetch — 연결 실패', () => {
+  it('원 요청이 연결 실패면 NetworkError, 원래 오류(TypeError)는 cause에', async () => {
+    server.use(http.get(url('/api/v1/me'), () => HttpResponse.error()))
+    const error: unknown = await createAuthFetch()(new Request(url('/api/v1/me'))).catch(
+      (e: unknown) => e,
+    )
+    expect(error).toBeInstanceOf(NetworkError)
+    expect((error as NetworkError).cause).toBeInstanceOf(TypeError)
+  })
+
+  it('상태 변경 요청도 같다', async () => {
+    server.use(http.post(url('/api/v1/echo'), () => HttpResponse.error()))
+    const send = createAuthFetch()(new Request(url('/api/v1/echo'), { method: 'POST', body: '{}' }))
+    await expect(send).rejects.toBeInstanceOf(NetworkError)
+  })
+
+  it('refresh 뒤 다시 보낸 요청이 연결 실패여도 NetworkError, 세션은 그대로', async () => {
+    const onSessionExpired = vi.fn()
+    let calls = 0
+    server.use(
+      http.post(url('/api/v1/auth/refresh'), () => new HttpResponse(null, { status: 200 })),
+      http.get(url('/api/v1/me'), () => {
+        calls += 1
+        return calls === 1 ? new HttpResponse(null, { status: 401 }) : HttpResponse.error()
+      }),
+    )
+    const send = createAuthFetch({ onSessionExpired })(new Request(url('/api/v1/me')))
+    await expect(send).rejects.toBeInstanceOf(NetworkError)
+    expect(onSessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('fetch가 TypeError가 아닌 오류를 던지면 감싸지 않는다(취소·시간 초과와 같은 길)', async () => {
+    const abort = new DOMException('취소', 'AbortError')
+    const send = createAuthFetch({ fetch: () => Promise.reject(abort) })(
+      new Request(url('/api/v1/echo'), { method: 'POST', body: '{}' }),
+    )
+    await expect(send).rejects.toBe(abort)
   })
 })
 
@@ -408,7 +450,7 @@ describe('authFetch — refresh가 실패할 때', () => {
     )
     const authFetch = createAuthFetch({ onSessionExpired })
 
-    await expect(authFetch(new Request(url('/api/v1/me')))).rejects.toBeInstanceOf(TypeError)
+    await expect(authFetch(new Request(url('/api/v1/me')))).rejects.toBeInstanceOf(NetworkError)
     expect(onSessionExpired).not.toHaveBeenCalled()
 
     refreshFails = false

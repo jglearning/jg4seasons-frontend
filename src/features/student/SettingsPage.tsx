@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { ApiError } from '../../api/errors'
+import { ApiError, NetworkError } from '../../api/errors'
 import { logout, meQuery } from '../../api/session'
 import { promptInstall, useCanInstall } from '../../shared/installPrompt'
 import { levelEnglish } from '../../shared/level'
@@ -269,8 +269,8 @@ function LogoutFooter() {
     try {
       await logout()
     } catch (error) {
-      // 연결 실패(fetch TypeError)만 "인터넷 연결" 안내. 서버 오류는 잠시 뒤 다시 — 원인은 기록에
-      if (error instanceof TypeError) {
+      // 연결 실패(authFetch의 NetworkError, #253)만 "인터넷 연결" 안내. 서버 오류·코드 실수는 잠시 뒤 다시 — 원인은 기록에
+      if (error instanceof NetworkError) {
         setState('offline')
         return
       }

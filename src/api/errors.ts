@@ -40,6 +40,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 서버에 닿지 못한 요청(#253) — authFetch가 fetch의 연결 실패(TypeError)를 감싸 던진다.
+ * 화면은 이것만 "인터넷 연결" 오류로 본다. 우리 코드의 TypeError(버그)는 감싸지 않아 서버 오류 쪽으로 가고 기록된다
+ */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super('서버에 연결하지 못했어요', { cause })
+    this.name = 'NetworkError'
+  }
+}
+
 export function fallbackTitle(status: number): string {
   if (status === 401) return '다시 들어와 주세요'
   if (status === 403) return '이 화면을 볼 수 없어요'

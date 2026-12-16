@@ -1,6 +1,6 @@
 import { CalendarX, CircleAlert, Lock, TriangleAlert, WifiOff, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
-import { ApiError, isPermanentError } from '../api/errors'
+import { ApiError, isPermanentError, NetworkError } from '../api/errors'
 
 // 학생 화면의 받기 전·못 받은 상태(와이어프레임 S05_Before, 명세 S04_S05_빈상태 §2·§3) — S-05(#139)·S-06(#154) 공용.
 // 판정만 여기서 하고 그리기(StatusPanel·버튼 자리)는 화면이 한다
@@ -22,7 +22,8 @@ export type LoadState = 'loading' | 'offline' | 'locked' | 'license' | 'client' 
 
 /**
  * 받은 오류를 상태로. 브라우저가 오프라인이면 요청이 멈추고(paused), 온라인인데 서버에 닿지 못하면
- * 연결 오류(TypeError)가 온다 — 둘 다 offline. 서버가 응답한 5xx·엉뚱한 응답·알 수 없는 오류는 server.
+ * 연결 오류(authFetch의 NetworkError, #253)가 온다 — 둘 다 offline. 서버가 응답한 5xx·엉뚱한 응답·
+ * 알 수 없는 오류(코드 실수의 TypeError 포함 — 기록된다)는 server.
  * 응답이 10초 안에 오지 않은 것(authFetch GET 제한, TimeoutError)도 server — 느린 망인지 멈춘 서버인지 모르므로
  * "인터넷이 끊겼어요" 대신 "잠시 문제가 생겼어요"(#159 리뷰). 기록에는 오류 이름(TimeoutError)이 남는다
  */
@@ -30,7 +31,7 @@ export function loadStateOf(query: LoadQuery): LoadState {
   if (query.fetchStatus === 'paused') return 'offline'
   if (query.fetchStatus === 'fetching' || !query.isError) return 'loading'
   const error = query.error
-  if (error instanceof TypeError) return 'offline'
+  if (error instanceof NetworkError) return 'offline'
   if (!(error instanceof ApiError)) return 'server'
   if (error.status === 401) return 'none'
   if (error.code === 'LESSON_LOCKED') return 'locked'
