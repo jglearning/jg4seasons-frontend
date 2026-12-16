@@ -50,6 +50,19 @@ export async function regeneratePersonalCodes(
   return result.items
 }
 
+/**
+ * 반 카드 보기(5.2, BE #158 ADR 0054) — 재발급 없이 지금 번호. 조회마다 서버 감사 기록이 남는다.
+ * 평문이라 queryOptions로 만들지 않는다(쿼리 캐시 금지) — 부르는 화면의 지역 state에만
+ */
+export async function classPersonalCodes(classId: number) {
+  const result = await unwrap(
+    api.GET('/api/v1/admin/classes/{id}/students/personal-codes', {
+      params: { path: { id: classId } },
+    }),
+  )
+  return result.items
+}
+
 export function setStudentStatus(id: number, status: StudentStatus) {
   return unwrap(
     api.PATCH('/api/v1/admin/students/{id}', { params: { path: { id } }, body: { status } }),

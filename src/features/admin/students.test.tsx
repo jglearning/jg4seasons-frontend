@@ -112,7 +112,7 @@ describe('A-02 학생 명단', () => {
     const { client } = renderAt('/admin/classes/12/students')
     await rosterTable()
 
-    const regen = screen.getByRole('button', { name: '개인 코드 재발급' })
+    const regen = screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' })
     expect(regen).toBeDisabled()
     await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
     await user.click(screen.getByRole('checkbox', { name: '이서연 선택' }))
@@ -196,12 +196,188 @@ describe('A-02 학생 명단', () => {
     await rosterTable()
 
     await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
-    await user.click(screen.getByRole('button', { name: '개인 코드 재발급' }))
+    await user.click(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' }))
+    expect(screen.getByText(/카드를 잃어버렸거나 명단이 유출됐을 때만/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '취소' }))
 
-    expect(screen.getByRole('button', { name: '개인 코드 재발급' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '재원 전체 선택' })).toBeInTheDocument()
     expect(sent).toEqual([])
+  })
+
+  describe('카드 보기·인쇄(재발급 없이 지금 번호, BE #158)', () => {
+    const CARDS_PATH = '/api/v1/admin/classes/12/students/personal-codes'
+    let cardGets: number
+
+    beforeEach(() => {
+      cardGets = 0
+      server.events.on('request:start', ({ request }) => {
+        if (request.method === 'GET' && new URL(request.url).pathname === CARDS_PATH) cardGets += 1
+      })
+    })
+
+    const openButton = () => screen.getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' })
+
+    async function openCards(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(openButton())
+      await user.click(screen.getByRole('button', { name: '번호 보기' }))
+      return screen.findByRole('dialog', { name: '겨울 그린 A반 학생 카드' })
+    }
+
+    it('번호는 창 안에서만 — null 학생은 빼고 안내, 응답은 쿼리 캐시에 없음, 닫으면 DOM에서 사라짐', async () => {
+      const user = userEvent.setup()
+      const { client } = renderAt('/admin/classes/12/students')
+      await rosterTable()
+      // 명단 화면에는 번호가 없다
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+      expect(cardGets).toBe(0)
+
+      const dialog = await openCards(user)
+      expect(cardGets).toBe(1)
+      const table = within(dialog).getByRole('table', { name: '개인 코드' })
+      expect(within(table).getByRole('row', { name: /김민준/ })).toHaveTextContent(
+        STUDENT_MOCK.firstCardCode,
+      )
+      // 이서연(번호 없음)·강수아(코드 없음)는 카드에서 빠지고 위에 안내
+      expect(table).not.toHaveTextContent(STUDENT_MOCK.cardMissingName)
+      expect(table).not.toHaveTextContent('강수아')
+      expect(within(table).getAllByRole('row')).toHaveLength(17) // 머리 + 16명
+      const missing = within(dialog).getByRole('region', { name: '번호를 다시 볼 수 없는 학생' })
+      expect(missing).toHaveTextContent(
+        '2명은 번호를 불러오지 못해 카드에서 뺌. 카드가 필요하면 한 명씩 재발급',
+      )
+      const sheets = [...document.body.querySelectorAll(':scope > [aria-hidden="true"]')]
+      expect(sheets).toHaveLength(1)
+      expect(sheets[0]!.children).toHaveLength(16)
+
+      // 응답이 쿼리 캐시·뮤테이션 캐시에 없다
+      const queries = client.getQueryCache().getAll()
+      expect(queries.some((q) => JSON.stringify(q.queryKey).includes('personal-codes'))).toBe(false)
+      expect(JSON.stringify(queries.map((q) => q.state.data))).not.toContain(
+        STUDENT_MOCK.firstCardCode,
+      )
+      expect(client.getMutationCache().getAll()).toHaveLength(0)
+
+      await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+      expect(cardGets).toBe(1)
+    })
+
+    it('카드 인쇄는 window.print, 재발급 POST는 보내지 않는다', async () => {
+      const user = userEvent.setup()
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      const dialog = await openCards(user)
+      const button = within(dialog).getByRole('button', { name: '카드 인쇄 16장' })
+      await waitFor(() => expect(button).toBeEnabled())
+      await user.click(button)
+      expect(print).toHaveBeenCalledTimes(1)
+      expect(sent).toEqual([])
+    })
+
+    it('재발급 결과가 떠 있을 때 창을 열면 인쇄용 카드 묶음은 하나(창 것만)', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
+      await user.click(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' }))
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+      expect(await screen.findByRole('heading', { name: '재발급 결과 1명' })).toBeInTheDocument()
+      const sheets = () => [...document.body.querySelectorAll(':scope > [aria-hidden="true"]')]
+      expect(sheets()).toHaveLength(1)
+
+      await openCards(user)
+      expect(screen.queryByRole('heading', { name: '재발급 결과 1명' })).not.toBeInTheDocument()
+      expect(sheets()).toHaveLength(1)
+      expect(sheets()[0]!.children).toHaveLength(16)
+    })
+
+    it('번호 없는 학생의 "명단에서 선택" — 창을 닫고 그 학생만 골라 둔다', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
+      const dialog = await openCards(user)
+      await user.click(
+        within(dialog).getByRole('button', { name: '이서연 재발급하러 명단에서 선택' }),
+      )
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.getByRole('checkbox', { name: '이서연 선택' })).toBeChecked()
+      expect(screen.getByRole('checkbox', { name: '김민준 선택' })).not.toBeChecked()
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+      expect(sent).toEqual([])
+    })
+
+    it('번호 보기를 연타해도 요청은 한 번', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      await user.click(openButton())
+      const show = screen.getByRole('button', { name: '번호 보기' })
+      await user.tripleClick(show)
+      await screen.findByRole('dialog')
+      expect(cardGets).toBe(1)
+    })
+
+    it('화면을 떠나면 번호가 사라지고, 돌아와도 다시 요청하지 않는다', async () => {
+      const user = userEvent.setup()
+      const { router } = renderAt('/admin/classes/12/students')
+      await rosterTable()
+      await openCards(user)
+      await router.navigate('/admin/classes/12')
+      expect(await screen.findByRole('link', { name: '학생 명단' })).toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+
+      await router.navigate(-1) // 창 기록으로 돌아옴
+      await rosterTable()
+      await waitFor(() => expect(router.state.location.state).toBeNull())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+      expect(cardGets).toBe(1)
+    })
+
+    it('학생이 없는 반 — 창에 안내만', async () => {
+      server.use(http.get(`*${CARDS_PATH}`, () => HttpResponse.json({ items: [] })))
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      const dialog = await openCards(user)
+      expect(dialog).toHaveTextContent('이 반에 학생 없음')
+      expect(within(dialog).getByRole('button', { name: '카드 인쇄 0장' })).toBeDisabled()
+    })
+
+    it('네트워크 오류 — 안내, 창은 열리지 않고 이전 번호도 남지 않는다', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+      const dialog = await openCards(user)
+      await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+      server.use(http.get(`*${CARDS_PATH}`, () => HttpResponse.error()))
+      await user.click(openButton())
+      await user.click(screen.getByRole('button', { name: '번호 보기' }))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+    })
+
+    it('세션 만료(401 → refresh 401)면 로그인 화면으로, 번호는 남지 않는다', async () => {
+      server.use(
+        http.get(`*${CARDS_PATH}`, () => new HttpResponse(null, { status: 401 })),
+        http.post('*/api/v1/auth/refresh', () => new HttpResponse(null, { status: 401 })),
+      )
+      const user = userEvent.setup()
+      const { router } = renderAt('/admin/classes/12/students')
+      await rosterTable()
+      await user.click(openButton())
+      await user.click(screen.getByRole('button', { name: '번호 보기' }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/teacher/login'))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+    })
   })
 
   it('재원 전체 선택 ↔ 선택 해제', async () => {

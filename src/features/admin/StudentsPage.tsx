@@ -9,8 +9,10 @@ import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { classesQuery, classQuery, type AdminClass } from './adminApi'
 import { ADMIN_COPY } from './adminCopy'
 import { CodeCards } from '../../shared/ui/CodeCards'
+import { CodeCardsAction } from '../../shared/ui/CodeCardsDialog'
 import { koreaShortDateTime, studentStatusLabel } from './format'
 import {
+  classPersonalCodes,
   moveStudent,
   regeneratePersonalCodes,
   setStudentStatus,
@@ -21,7 +23,8 @@ import {
 import { useSubmit } from '../../shared/useSubmit'
 import styles from './Admin.module.css'
 
-// A-02 학생 명단(03 §5.2): 명단 표, 여러 명 개인 코드 재발급(AUTH-05 묶음), 반 이동·퇴원(ADM-06 최소).
+// A-02 학생 명단(03 §5.2): 명단 표, 반 카드 보기·인쇄(재발급 없이 지금 번호, BE #158), 여러 명 개인 코드 재발급
+// (AUTH-05 묶음 — 카드·명단 유출 대응용), 반 이동·퇴원(ADM-06 최소).
 // 명단은 지금 이 반 학생만 온다(BE #30) — 퇴원하면 명단에서 빠지고, 퇴원생 찾기·복귀는 학원 전체 검색과 함께 2차.
 // 확인창 대신 화면 안에서 한 번 더 누른다(A-01 가입 코드 재발급과 같은 방식)
 export function StudentsPage() {
@@ -144,9 +147,40 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
           <h1 className={styles.title}>{klass.name} 학생 명단</h1>
           <p className={styles.sub}>재원 {active.length}명</p>
         </div>
-        <ButtonLink to={`/admin/classes/${klass.id}/students/new`} size="teacher">
-          학생 추가
-        </ButtonLink>
+        <div className={styles.headActions}>
+          <CodeCardsAction
+            classId={klass.id}
+            klass={klass}
+            load={() => classPersonalCodes(klass.id)}
+            copy={ADMIN_COPY}
+            onOpen={() => {
+              setIssued(null)
+              setDone(null)
+            }}
+            // 관리자는 한 명 재발급 화면이 없다 — 창을 닫고 그 학생을 골라 둔다(재발급은 아래 확인을 거쳐)
+            missingAction={(s, close) => (
+              <Button
+                variant="secondary"
+                size="teacher"
+                aria-label={`${s.name} 재발급하러 명단에서 선택`}
+                onClick={() => {
+                  close()
+                  setSelected([s.id])
+                  setConfirming(false)
+                }}
+              >
+                명단에서 선택
+              </Button>
+            )}
+          />
+          <ButtonLink
+            to={`/admin/classes/${klass.id}/students/new`}
+            size="teacher"
+            className={styles.headAdd}
+          >
+            학생 추가
+          </ButtonLink>
+        </div>
       </div>
 
       {issued && (
@@ -194,7 +228,9 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
         )}
         {confirming ? (
           <>
-            <span>새 코드를 받으면 옛 코드로 들어온 기기는 로그아웃됨</span>
+            <span>
+              카드를 잃어버렸거나 명단이 유출됐을 때만. 옛 코드로 들어온 기기는 로그아웃됨
+            </span>
             <Button size="teacher" onClick={() => void regenerate()} disabled={regen.pending}>
               {regen.pending ? '재발급 중' : `${selectedActive.length}명 재발급`}
             </Button>
@@ -209,7 +245,7 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
             onClick={() => setConfirming(true)}
             disabled={selectedActive.length === 0}
           >
-            개인 코드 재발급
+            개인 코드 재발급(유출 대응)
           </Button>
         )}
       </div>
