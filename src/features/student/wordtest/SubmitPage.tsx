@@ -275,7 +275,8 @@ const KNOWN_STATUS = [
 
 /**
  * 결과·정답 표시가 아닌 status — 채점 중, 실패, 그리고 조회를 멈춘 대기.
- * rejected(2단계)와 모르는 값, 점수 없는 graded(계약 밖)는 나갈 길이 있는 대기 화면으로 받는다
+ * rejected(2단계)와 점수 없는 graded(계약 밖)는 확인 대기 화면, 모르는 값은 방식을 짐작하지 않는
+ * 중립 화면(옛 앱이 새로 생긴 값을 받은 경우, #252) — 둘 다 홈으로 나갈 길이 있다
  */
 function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: () => void }) {
   // 계약에 없는 status는 화면은 대기로 받고 원인을 알 수 있게 기록만(status 글자는 개인정보가 아니다)
@@ -291,8 +292,11 @@ function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: ()
     case 'failed':
       return <FailedView onRetake={onRetake} />
     case 'rejected': // 2단계: 다시 찍기 안내 화면
+    case 'confirming': // 위에서 정답 표시로 간다 — 제출 id가 없을 때만 여기
+    case 'graded':
+      return <HeldView title={COPY.held} detail={COPY.heldDetail} />
     default:
-      return <HeldView />
+      return <HeldView title={COPY.unknown} detail={COPY.unknownDetail} />
   }
 }
 
@@ -300,17 +304,11 @@ function StatusView({ status, onRetake }: { status: WordTestStatus; onRetake: ()
  * 조회를 멈춘 대기 — 지금은 오지 않는 상태의 안전장치. 다시 들어오면 최근 제출을 받아 이어 간다
  * (최근 제출 캐시는 30초 staleTime — 그 안이면 캐시 그대로)
  */
-function HeldView() {
+function HeldView({ title, detail }: { title: string; detail: string }) {
   return (
     <>
       <div className={styles.center}>
-        <StatusPanel
-          icon={ScanText}
-          tone="muted"
-          role="status"
-          title={COPY.held}
-          detail={COPY.heldDetail}
-        />
+        <StatusPanel icon={ScanText} tone="muted" role="status" title={title} detail={detail} />
       </div>
       <div className={styles.actions}>
         <ButtonLink to="/" variant="secondary" block>

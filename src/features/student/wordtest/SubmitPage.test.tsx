@@ -330,10 +330,13 @@ describe('채점 중', () => {
   })
 
   // 안전장치: 1단계에는 오지 않는 값이 와도 2초 조회에 갇히지 않는다 — 조회를 멈추고 홈으로 나갈 길
-  it.each(['rejected', 'unknown_status'])(
-    '%s가 오면 조회를 멈추고 확인 안내 + 홈으로',
+  it.each([
+    ['rejected', 'held'],
+    ['unknown_status', 'unknown'],
+  ] as const)(
+    '%s가 오면 조회를 멈추고 안내(%s) + 홈으로',
     { timeout: 10_000 },
-    async (status) => {
+    async (status, view) => {
       server.use(
         http.get('*/api/v1/word-tests/lessons/:code/latest', () =>
           HttpResponse.json(submission({ status: 'pending' })),
@@ -343,8 +346,10 @@ describe('채점 중', () => {
         ),
       )
       renderRoutes(routes, { initialEntries: [PATH] })
-      expect(await screen.findByText(COPY.held)).toBeInTheDocument()
-      expect(screen.getByText(COPY.heldDetail)).toBeInTheDocument()
+      const [title, detail] =
+        view === 'held' ? [COPY.held, COPY.heldDetail] : [COPY.unknown, COPY.unknownDetail]
+      expect(await screen.findByText(title)).toBeInTheDocument()
+      expect(screen.getByText(detail)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: COPY.home })).toHaveAttribute('href', '/')
       expect(polls()).toHaveLength(1)
       await wait(POLL_MS + 500)
@@ -608,7 +613,8 @@ describe('조회·사진 실패(#173 리뷰)', () => {
     expect(polls()).toHaveLength(1)
   })
 
-  it('모르는 status는 확인 안내로 받고 경고를 남긴다', async () => {
+  // 옛 앱이 새 방식의 status를 받은 경우 — 방식을 짐작하는 문구(선생님 확인 등) 대신 중립 문구(#252)
+  it('모르는 status는 중립 안내로 받고 경고를 남긴다', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     server.use(
       http.get('*/api/v1/word-tests/lessons/:code/latest', () =>
@@ -616,7 +622,8 @@ describe('조회·사진 실패(#173 리뷰)', () => {
       ),
     )
     renderRoutes(routes, { initialEntries: [PATH] })
-    expect(await screen.findByText(COPY.held)).toBeInTheDocument()
+    expect(await screen.findByText(COPY.unknown)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.held)).not.toBeInTheDocument()
     expect(warned).toHaveBeenCalledWith('[wordtest] unknown status', 'cancelled')
   })
 

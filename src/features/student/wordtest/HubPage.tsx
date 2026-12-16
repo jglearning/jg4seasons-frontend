@@ -100,6 +100,7 @@ function HubBody({ code, sections }: { code: string; sections: WordTestHubSectio
   )
 }
 
+// 계약 밖 state(옛 앱이 새로 생긴 값을 받은 경우, #252)는 표에 없다 — 원은 open, 글은 hubUnknown, 버튼 없음
 const CIRCLE: Record<WordTestHubState, NumberCircleState> = {
   not_started: 'open',
   awaiting_mark: 'current',
@@ -130,14 +131,14 @@ function SectionRow({
       aria-labelledby={headingId}
     >
       <div className={styles.hubRowHead}>
-        <NumberCircle state={CIRCLE[s.state]} size={44} fontSize={18}>
+        <NumberCircle state={circleOf(s.state)} size={44} fontSize={18}>
           {s.section}
         </NumberCircle>
         <div className={styles.hubRowText}>
           <h2 id={headingId} className={styles.hubRowName}>
             {label}
           </h2>
-          <p className={styles.hubRowState}>{COPY.hubState[s.state]}</p>
+          <p className={styles.hubRowState}>{stateText(s.state)}</p>
         </div>
         {s.state === 'done' && s.score !== null && s.total !== null && (
           <p className={styles.hubScore}>
@@ -173,6 +174,15 @@ function actionOf(state: WordTestHubState): string | null {
       return COPY.retake
     case 'grading':
     case 'unavailable':
+    default:
       return null
   }
+}
+
+function circleOf(state: WordTestHubState): NumberCircleState {
+  return (CIRCLE as Partial<Record<string, NumberCircleState>>)[state] ?? 'open'
+}
+
+function stateText(state: WordTestHubState): string {
+  return (COPY.hubState as Partial<Record<string, string>>)[state] ?? COPY.hubUnknown
 }

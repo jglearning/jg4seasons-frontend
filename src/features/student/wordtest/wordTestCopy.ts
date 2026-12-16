@@ -37,6 +37,9 @@ export const COPY = {
   gradingSlow: '조금 더 걸리고 있어요. 나갔다가 다시 와도 돼요',
   held: '선생님이 확인하고 있어요',
   heldDetail: '나중에 다시 와서 결과를 봐요',
+  // 계약 밖 status — 옛 앱이 새로 생긴 값을 받은 경우(#252). 방식을 짐작하지 않는다
+  unknown: '사진을 냈어요',
+  unknownDetail: '앱을 다시 열면 이어서 볼 수 있어요',
   failed: '채점하지 못했어요',
   failedDetail: '잠시 뒤에 다시 해 봐요',
   home: '홈으로',
@@ -99,6 +102,8 @@ export const COPY = {
     retake: '다시 찍어 주세요',
     unavailable: '',
   } satisfies Record<WordTestHubState, string>,
+  /** 계약 밖 허브 state(#252) — 버튼 없이 이 줄만 */
+  hubUnknown: '앱을 다시 열면 볼 수 있어요',
   // 단어시험 목록(W-1, 하단 탭 "시험")
   tab: '시험',
   listTitle: '단어시험',
