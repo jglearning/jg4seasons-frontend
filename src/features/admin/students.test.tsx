@@ -138,7 +138,7 @@ describe('A-02 학생 명단', () => {
     ])
     expect(screen.getByRole('heading', { name: '재발급 결과 2명' })).toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent(
-      '이 화면을 떠나면 개인 코드를 다시 볼 수 없음',
+      "나중에 학생 명단의 '카드 보기·인쇄'에서 같은 번호로 다시 인쇄할 수 있음",
     )
     expect(screen.getByText('선택 0명')).toBeInTheDocument()
 

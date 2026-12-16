@@ -15,7 +15,7 @@ import styles from './CodeCards.module.css'
 export type PersonalCodeItem = components['schemas']['PersonalCodeItem']
 
 // 개인 코드 발급 결과(A-02, ADM-02·AUTH-05 / A-05 명단 가져오기). 평문 코드는 부모 화면의 지역 state로만 들어오고,
-// 화면을 떠나면 사라진다(다시 볼 수 없음 — 잃어버리면 재발급, ADR-22).
+// 화면을 떠나면 사라진다. 같은 번호는 반 카드 보기(CodeCardsDialog, BE #158)에서 다시 볼 수 있고, 잃어버리면 재발급.
 // 인쇄: 카드 묶음을 body 바로 아래에 그려 두고(portal) 인쇄 때만 그것만 보인다(#root는 숨김). A4 한 장에 8장(2×4).
 // 반이 여럿이면(A-05) 반마다 묶음 하나, 둘째 묶음부터 새 쪽. 반 하나만 인쇄할 때는 그 묶음만 그린 뒤 print()
 
@@ -63,7 +63,7 @@ export function CodeCards({ title, klass, items }: CodeCardsProps) {
         </Button>
       </div>
       <p className={styles.note} role="note">
-        이 화면을 떠나면 개인 코드를 다시 볼 수 없음. 잃어버리면 재발급
+        나중에 학생 명단의 '카드 보기·인쇄'에서 같은 번호로 다시 인쇄할 수 있음
       </p>
       <CodeTable caption="개인 코드" items={items} />
       <PrintSheets groups={[{ key: SINGLE, klass, items }]} cards={cards} />

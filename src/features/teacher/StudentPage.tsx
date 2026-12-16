@@ -212,7 +212,8 @@ function HeadWithRegenerate({
                 {name} 새 개인 코드 <strong className={styles.code}>{code}</strong>
               </p>
               <p className={styles.muted}>
-                이 화면을 나가면 다시 볼 수 없습니다. 학생에게 바로 알려 주세요
+                학생에게 바로 알려 주세요. 반 목록의 &apos;카드 보기·인쇄&apos;에서 다시 볼 수
+                있습니다
               </p>
               <Button variant="secondary" size="teacher" onClick={() => setCode(null)}>
                 코드 닫기

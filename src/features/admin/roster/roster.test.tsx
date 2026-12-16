@@ -287,7 +287,9 @@ describe('A-05 ④ 검사 · 만들기 · ⑥ 결과', () => {
     // 앱 안 이동 → 한 번 묻기(머물기에 초점)
     await user.click(screen.getByRole('link', { name: '← 반 관리' }))
     const ask = screen.getByRole('alert')
-    expect(ask).toHaveTextContent('이 화면을 떠나면 개인 코드를 다시 볼 수 없습니다')
+    expect(ask).toHaveTextContent(
+      "카드를 인쇄했는지 확인해 주세요. 나중에 학생 명단의 '카드 보기·인쇄'에서 같은 번호로 다시 인쇄할 수 있습니다.",
+    )
     expect(within(ask).getByRole('button', { name: '머물기' })).toHaveFocus()
     await user.click(within(ask).getByRole('button', { name: '머물기' }))
     expect(screen.getByRole('table', { name: '겨울 그린 A반 개인 코드' })).toBeInTheDocument()
