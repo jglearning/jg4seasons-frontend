@@ -5,7 +5,8 @@ import { Button } from '../../shared/ui/Button'
 import { CheckboxGroup } from '../../shared/ui/CheckboxGroup'
 import { SelectField } from '../../shared/ui/SelectField'
 import { TextField } from '../../shared/ui/TextField'
-import { activeTeacherOptions, createClass, teachersQuery } from './adminApi'
+import { createClass, teacherOptionsQuery } from './adminApi'
+import { useManager } from './useManager'
 import { BOOK_OPTIONS } from '../../shared/books'
 import { WEEKDAY_OPTIONS } from './format'
 import { useSubmit } from '../../shared/useSubmit'
@@ -13,13 +14,15 @@ import { ADMIN_COPY } from './adminCopy'
 import styles from './Admin.module.css'
 
 // A-01 반 만들기(ADM-01, POST /admin/classes). 서버가 24회차 진도표와 가입 코드를 만든다.
-// 권·개강일·요일은 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다
+// 권·개강일·요일은 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다.
+// 교사가 만들면 서버가 자기를 담당으로 넣는다(BE #165) — 자기는 고르기 목록에서 빼고 고정 줄로 보인다
 const FIELDS = ['name', 'bookCode', 'startDate', 'weekdays', 'teacherIds']
 
 export function ClassNewPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const teachers = useQuery(teachersQuery)
+  const teachers = useQuery(teacherOptionsQuery)
+  const { isAdmin, self } = useManager()
   const [name, setName] = useState('')
   const [bookCode, setBookCode] = useState('')
   const [startDate, setStartDate] = useState('')
@@ -46,7 +49,11 @@ export function ClassNewPage() {
     navigate(`/admin/classes/${created.id}`)
   }
 
-  const teacherOptions = activeTeacherOptions(teachers.data?.items)
+  // 고르기 목록은 활성 교사·관리자만 온다(BE #165)
+  const lockedSelf = isAdmin ? undefined : self
+  const teacherOptions = (teachers.data?.items ?? [])
+    .filter((t) => t.id !== lockedSelf?.id)
+    .map((t) => ({ value: t.id, label: t.name }))
   const generalError = submit.formError(FIELDS)
 
   return (
@@ -96,8 +103,11 @@ export function ClassNewPage() {
           onChange={setWeekdays}
           error={submit.fieldError('weekdays')}
         />
+        {lockedSelf && (
+          <p className={styles.notice}>담당 교사에 나({lockedSelf.name})는 자동으로 들어감</p>
+        )}
         <CheckboxGroup
-          legend="담당 교사"
+          legend={lockedSelf ? '함께 담당할 교사' : '담당 교사'}
           options={teacherOptions}
           selected={teacherIds}
           onChange={setTeacherIds}

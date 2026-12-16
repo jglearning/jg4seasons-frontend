@@ -6,13 +6,16 @@ import { StaffLayout, type StaffNavItem } from '../shared/ui/StaffLayout'
 
 // 교사·관리자·운영자 화면 틀. 메뉴는 역할로 고른다(관리 메뉴는 관리자만, 운영자는 학원 관리만 — 화면·서버도 따로 막는다).
 // 세션과 영역은 바깥 RequireSession(staff·system)이 이미 확인했다
-const TEACHER_NAV: StaffNavItem[] = [{ to: '/teacher', label: '반 목록' }]
+// 교사도 반·학생 관리(담당 반 범위, BE #165 ADR 0056)
+const TEACHER_NAV: StaffNavItem[] = [
+  { to: '/teacher', label: '반 목록' },
+  { to: '/admin/classes', label: '반 관리' },
+  { to: '/admin/students', label: '학생 관리' },
+]
 // 운영자는 학원에 속하지 않아 학원 화면이 없다(BE #48)
 const SYSTEM_NAV: StaffNavItem[] = [{ to: '/system/academies', label: '학원 관리' }]
 const ADMIN_NAV: StaffNavItem[] = [
   ...TEACHER_NAV,
-  { to: '/admin/classes', label: '반 관리' },
-  { to: '/admin/students', label: '학생 관리' },
   { to: '/admin/teachers', label: '교사 관리' },
   { to: '/admin/dashboard', label: '학원 현황' },
   // 직영 학원에도 늘 보인다 — 숨기려면 메뉴 전에 사용권 API를 한 번 더 불러야 한다(#66)

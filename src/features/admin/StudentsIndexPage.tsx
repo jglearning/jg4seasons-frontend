@@ -2,14 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/errors'
-import { meQuery } from '../../api/session'
 import { Button } from '../../shared/ui/Button'
 import { SelectField } from '../../shared/ui/SelectField'
 import { Table, type Column } from '../../shared/ui/Table'
 import { TextField } from '../../shared/ui/TextField'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { useSubmit } from '../../shared/useSubmit'
-import { classesQuery, type AdminClass } from './adminApi'
+import { classesQuery, classOptionsQuery, type AdminClass } from './adminApi'
+import { useManager } from './useManager'
 import { ADMIN_COPY, RESTORE_COPY } from './adminCopy'
 import { bookLabel } from '../../shared/books'
 import { classStatusLabel, studentStatusLabel } from './format'
@@ -27,6 +27,7 @@ import styles from './Admin.module.css'
 // 되살리기(상태만) 뒤 반 넣기(이동)까지 해야 다시 들어온다. 둘 다 관리자만(교사는 서버 404, ADR 0056)
 export function StudentsIndexPage() {
   const classes = useQuery(classesQuery)
+  const { isAdmin } = useManager()
 
   const columns: Column<AdminClass>[] = [
     {
@@ -45,11 +46,13 @@ export function StudentsIndexPage() {
         <div>
           <h1 className={styles.title}>학생 관리</h1>
           <p className={styles.sub}>
-            반을 고르면 명단·추가·개인 코드 재발급. 퇴원한 학생은 학생 찾기에서
+            {isAdmin
+              ? '반을 고르면 명단·추가·개인 코드 재발급. 퇴원한 학생은 학생 찾기에서'
+              : '반을 고르면 명단·추가·개인 코드 재발급'}
           </p>
         </div>
       </div>
-      <StudentSearch />
+      <StudentSearch isAdmin={isAdmin} />
       <h2 className={styles.sectionTitle}>반 고르기</h2>
       {classes.data ? (
         <Table
@@ -69,10 +72,8 @@ export function StudentsIndexPage() {
 type RowAction = { kind: 'restore' | 'place'; student: StudentSearchItem }
 
 /** 학원 전체 이름 찾기 + 퇴원 학생 되살리기·반 넣기. 결과는 쿼리 캐시가 아니라 이 화면 state(이름이 키가 되므로) */
-function StudentSearch() {
+function StudentSearch({ isAdmin }: { isAdmin: boolean }) {
   const queryClient = useQueryClient()
-  const me = useQuery(meQuery)
-  const isAdmin = me.data?.role === 'admin'
   const [name, setName] = useState('')
   const [searched, setSearched] = useState<string | null>(null)
   const [results, setResults] = useState<StudentSearchItem[] | null>(null)
@@ -162,7 +163,8 @@ function StudentSearch() {
           maxLength={30}
           autoComplete="off"
           onChange={(e) => setName(e.target.value)}
-          hint="이름 일부. 퇴원한 학생 포함, 학원 전체"
+          // 교사는 담당 반에 지금 있는 학생만 온다(ADR 0056)
+          hint={isAdmin ? '이름 일부. 퇴원한 학생 포함, 학원 전체' : '이름 일부. 내 반 학생만'}
           error={search.fieldError('name')}
         />
         <Button type="submit" size="teacher" disabled={search.pending || name.trim() === ''}>
@@ -231,8 +233,9 @@ function ActionPanel({
   onDone: (message: string) => void
 }) {
   const { kind, student } = action
-  const classes = useQuery({ ...classesQuery, enabled: kind === 'place' })
-  const targets = (classes.data?.items ?? []).filter((c) => c.status === 'active')
+  // 넣을 곳은 학원의 진행 중 반(BE #165 고르기 목록)
+  const classes = useQuery({ ...classOptionsQuery, enabled: kind === 'place' })
+  const targets = classes.data?.items ?? []
   const [toClassId, setToClassId] = useState('')
   const submit = useSubmit(RESTORE_COPY)
   // 칸은 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 키보드·스크린 리더가 열린 줄 모른다

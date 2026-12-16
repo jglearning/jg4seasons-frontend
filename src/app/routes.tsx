@@ -82,15 +82,16 @@ export const routes: RouteObject[] = [
                 path: '/teacher/classes/:id/word-tests/:submissionId',
                 element: <WordTestDetailPage />,
               },
+              // 반·학생 관리 — 교사에게도(담당 반 범위, BE #165 ADR 0056). 범위는 서버가 정하고 화면은 관리자 전용 버튼만 숨긴다
+              { path: '/admin/classes', element: <ClassesPage /> },
+              { path: '/admin/classes/new', element: <ClassNewPage /> },
+              { path: '/admin/classes/:id', element: <ClassDetailPage /> },
+              { path: '/admin/classes/:id/students', element: <StudentsPage /> },
+              { path: '/admin/classes/:id/students/new', element: <StudentNewPage /> },
+              { path: '/admin/students', element: <StudentsIndexPage /> },
               {
                 element: <AdminOnly />,
                 children: [
-                  { path: '/admin/classes', element: <ClassesPage /> },
-                  { path: '/admin/classes/new', element: <ClassNewPage /> },
-                  { path: '/admin/classes/:id', element: <ClassDetailPage /> },
-                  { path: '/admin/classes/:id/students', element: <StudentsPage /> },
-                  { path: '/admin/classes/:id/students/new', element: <StudentNewPage /> },
-                  { path: '/admin/students', element: <StudentsIndexPage /> },
                   { path: '/admin/dashboard', element: <DashboardPage /> },
                   { path: '/admin/teachers', element: <TeachersPage /> },
                   { path: '/admin/teachers/new', element: <TeacherNewPage /> },

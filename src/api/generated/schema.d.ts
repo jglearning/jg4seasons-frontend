@@ -10,15 +10,35 @@ export interface paths {
         };
         /**
          * 반 목록
-         * @description id 순, 가입 코드 포함. status를 빼면 전부
+         * @description id 순, 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)
          */
         get: operations["listClasses"];
         put?: never;
         /**
          * 반 생성
-         * @description 진도표(권의 회차 수만큼 — 블랙 28, 그 밖 24회, 개강일 포함, 수업 요일마다, 공휴일 미반영)와 가입 코드를 함께 만든다. 없는 권·잘못된 요일·이름은 400(errors[].field), 다른 학원·비활성 교사는 404. X-CSRF 필요
+         * @description 진도표(권의 회차 수만큼 — 블랙 28, 그 밖 24회, 개강일 포함, 수업 요일마다, 공휴일 미반영)와 가입 코드를 함께 만든다. 없는 권·잘못된 요일·이름은 400(errors[].field), 다른 학원·비활성 교사는 404. 교사가 만들면 담당 교사에 자기가 들어간다(teacherIds에 없어도). X-CSRF 필요
          */
         post: operations["createClass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/classes/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 반 고르기
+         * @description 학원의 진행 중 반 전부(id 순). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음
+         */
+        get: operations["classOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -34,7 +54,7 @@ export interface paths {
         };
         /**
          * 반 상세
-         * @description 다른 학원 반은 404
+         * @description 다른 학원 반은 404. 교사는 담당 아닌 반도 404
          */
         get: operations["find"];
         put?: never;
@@ -44,7 +64,7 @@ export interface paths {
         head?: never;
         /**
          * 반 변경
-         * @description 빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404. X-CSRF 필요
+         * @description 빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요
          */
         patch: operations["updateClass"];
         trace?: never;
@@ -60,7 +80,7 @@ export interface paths {
         put?: never;
         /**
          * 가입 코드 재발급
-         * @description 옛 코드로는 새로 입장할 수 없고, 이미 로그인한 학생은 그대로. 감사 로그에 남는다. 다른 학원 반은 404. X-CSRF 필요
+         * @description 옛 코드로는 새로 입장할 수 없고, 이미 로그인한 학생은 그대로. 감사 로그에 남는다. 다른 학원 반은 404, 교사는 담당 아닌 반도 404. X-CSRF 필요
          */
         post: operations["regenerateAccessCode"];
         delete?: never;
@@ -78,13 +98,13 @@ export interface paths {
         };
         /**
          * 반 학생 목록
-         * @description 현재 소속 학생(이름 순, 같으면 id 순). 개인 코드 평문 없음. 다른 학원 반은 404
+         * @description 현재 소속 학생(이름 순, 같으면 id 순). 개인 코드 평문 없음. 다른 학원 반은 404, 교사는 담당 아닌 반도 404(끝난 담당 반은 200)
          */
         get: operations["listClassStudents"];
         put?: never;
         /**
          * 학생 등록
-         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 준다(카드 인쇄용, 다시 보기는 카드 보기). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다. 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음). X-CSRF 필요
+         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 준다(카드 인쇄용, 다시 보기는 카드 보기). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다. 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음). 교사는 진행 중 담당 반이 아니면 404(404가 먼저라 담당 아닌 반에서는 번호가 쓰이는지 알 수 없음). X-CSRF 필요
          */
         post: operations["createClassStudents"];
         delete?: never;
@@ -102,7 +122,7 @@ export interface paths {
         };
         /**
          * 반 개인 코드 카드 보기
-         * @description 카드 다시 인쇄용. 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순(같으면 id 순). 지금 개인 코드 평문을 다시 보여 준다 — 재발급하지 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 다른 학원 반 404, 반 상태 무관. 조회마다 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)
+         * @description 카드 다시 인쇄용. 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순(같으면 id 순). 지금 개인 코드 평문을 다시 보여 준다 — 재발급하지 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 다른 학원 반 404, 반 상태 무관(교사는 진행 중 담당 반만, 그 밖 404 — 교사 카드 경로와 같음). 조회마다 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)
          */
         get: operations["listClassPersonalCodes"];
         put?: never;
@@ -124,7 +144,7 @@ export interface paths {
         put?: never;
         /**
          * 개인 코드 여러 명 재발급
-         * @description 명단·카드가 새어 나갔을 때 반 단위로 옛 코드를 무효로 하는 용도(두고 온 카드 다시 인쇄는 카드 보기). 그 반 현재 소속 학생만 — 하나라도 아니면 404이고 아무도 바꾸지 않는다. 같은 id는 한 번(첫 순서), 응답은 요청 순서. 옛 코드는 바로 못 쓰고 그 학생들의 로그인 유지(refresh)가 모두 끊긴다. 학생마다 감사 로그. X-CSRF 필요
+         * @description 명단·카드가 새어 나갔을 때 반 단위로 옛 코드를 무효로 하는 용도(두고 온 카드 다시 인쇄는 카드 보기). 그 반 현재 소속 학생만 — 하나라도 아니면 404이고 아무도 바꾸지 않는다. 같은 id는 한 번(첫 순서), 응답은 요청 순서. 옛 코드는 바로 못 쓰고 그 학생들의 로그인 유지(refresh)가 모두 끊긴다. 학생마다 감사 로그. 교사는 진행 중 담당 반만(그 밖 404). X-CSRF 필요
          */
         post: operations["regeneratePersonalCodes"];
         delete?: never;
@@ -224,7 +244,7 @@ export interface paths {
         put?: never;
         /**
          * 학생 이름으로 찾기
-         * @description 학원 전체(퇴원 포함), 이름 부분 일치(앞뒤 공백 무시, %·_는 글자 그대로), 이름 순, 최대 50명. class는 지금 반(여럿이면 id가 가장 작은 반), 없으면 null. 이름은 본문으로만. X-CSRF 필요
+         * @description 학원 전체(퇴원 포함), 이름 부분 일치(앞뒤 공백 무시, %·_는 글자 그대로), 이름 순, 최대 50명. class는 지금 반(여럿이면 id가 가장 작은 반), 없으면 null. 교사는 담당 반에 지금 소속된 학생만(퇴원생 없음, 담당 반이 없으면 빈 목록). 이름은 본문으로만. X-CSRF 필요
          */
         post: operations["search"];
         delete?: never;
@@ -248,7 +268,7 @@ export interface paths {
         head?: never;
         /**
          * 학생 변경
-         * @description 빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 감사 로그. 이미 퇴원이면 아무것도 늘지 않음. active = 되살리기(상태만 — 반은 이동으로). 다른 학원 학생은 404. X-CSRF 필요
+         * @description 빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 감사 로그. 이미 퇴원이면 아무것도 늘지 않음. active = 되살리기(상태만 — 반은 이동으로). 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요
          */
         patch: operations["updateStudent"];
         trace?: never;
@@ -264,7 +284,7 @@ export interface paths {
         put?: never;
         /**
          * 학생 반 이동
-         * @description 지금 반(여럿이면 모두)에서 나가고 새 반 하나에 들어간다. 기록은 남는다. 감사 로그. 다른 학원 학생·반은 404. 퇴원생 409 STUDENT_INACTIVE, 진행 중이 아닌 반 409 CLASS_NOT_ACTIVE, 이미 그 반에만 있으면 409 ALREADY_IN_CLASS. X-CSRF 필요
+         * @description 지금 반(여럿이면 모두)에서 나가고 새 반 하나에 들어간다. 기록은 남는다. 감사 로그. 다른 학원 학생·반은 404. 퇴원생 409 STUDENT_INACTIVE, 진행 중이 아닌 반 409 CLASS_NOT_ACTIVE, 이미 그 반에만 있으면 409 ALREADY_IN_CLASS. 교사는 담당 반 학생만(그 밖 404, 409보다 먼저), 받는 반은 학원 안 아무 반(반 고르기 목록). X-CSRF 필요
          */
         post: operations["move"];
         delete?: never;
@@ -291,6 +311,26 @@ export interface paths {
          * @description 아이디가 이미 있으면(전체 학원, 대소문자 무관) 409 LOGIN_ID_TAKEN, 다른 학원 반이 있으면 404. X-CSRF 필요
          */
         post: operations["createTeacher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/teachers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 교사 고르기
+         * @description 학원의 활성 교사·관리자(id 순) — 담당 교사 고르기용. 교사도 본다. 아이디·역할 칸 없음
+         */
+        get: operations["teacherOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1434,6 +1474,17 @@ export interface components {
             items: components["schemas"]["ClassResponse"][];
             /** Format: int32 */
             total: number;
+        };
+        ClassOption: {
+            /** Format: int64 */
+            id: number;
+            level: components["schemas"]["ClassLevel"];
+            name: string;
+            /** @enum {string} */
+            season: "겨울" | "봄" | "여름" | "가을" | "새봄";
+        };
+        ClassOptionsResponse: {
+            items: components["schemas"]["ClassOption"][];
         };
         ClassRef: {
             /** Format: int64 */
@@ -2843,6 +2894,14 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
+        TeacherOption: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        TeacherOptionsResponse: {
+            items: components["schemas"]["TeacherOption"][];
+        };
         TeacherPassageSummary: {
             /** @description 지문 완료 — 목소리 하나를 기준 이상 들었거나 합친 청취율이 기준 이상. 한 번 되면 유지 */
             completed: boolean;
@@ -3477,6 +3536,35 @@ export interface operations {
             };
         };
     };
+    classOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClassOptionsResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     find: {
         parameters: {
             query?: never;
@@ -3982,6 +4070,35 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TeacherResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    teacherOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TeacherOptionsResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
