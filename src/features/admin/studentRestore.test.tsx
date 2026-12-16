@@ -150,6 +150,8 @@ describe('A-02 되살리기·반 넣기', () => {
     await user.click(screen.getByRole('button', { name: `${STUDENT_MOCK.inactiveName} 되살리기` }))
     const panel = screen.getByRole('region', { name: `${STUDENT_MOCK.inactiveName} 되살리기` })
     expect(panel).toHaveTextContent('반에는 들어가지 않습니다')
+    // 칸은 표 위에 열리므로 포커스를 칸으로 옮긴다
+    expect(panel).toHaveFocus()
     sent = []
     await user.click(within(panel).getByRole('button', { name: '되살리기' }))
 

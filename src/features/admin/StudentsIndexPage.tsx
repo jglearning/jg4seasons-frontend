@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/errors'
 import { meQuery } from '../../api/session'
@@ -230,6 +230,11 @@ function ActionPanel({
   const targets = (classes.data?.items ?? []).filter((c) => c.status === 'active')
   const [toClassId, setToClassId] = useState('')
   const submit = useSubmit(RESTORE_COPY)
+  // 칸은 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 키보드·스크린 리더가 열린 줄 모른다
+  const panelRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
 
   async function confirm() {
     if (kind === 'restore') {
@@ -259,7 +264,7 @@ function ActionPanel({
   const title = `${student.name} ${ACTION_TITLE[kind]}`
   const generalError = submit.formError(['toClassId'])
   return (
-    <section className={styles.panel} aria-label={title}>
+    <section ref={panelRef} tabIndex={-1} className={styles.panel} aria-label={title}>
       <h3 className={styles.sectionTitle}>{title}</h3>
       {kind === 'restore' ? (
         <p className={styles.notice}>
