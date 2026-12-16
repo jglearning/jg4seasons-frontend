@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../api/errors'
+import { ApiError, NetworkError } from '../api/errors'
 import { loadStateOf, useServerErrorLog, type LoadQuery } from './loadState'
 
 // 받기 전·못 받은 상태 판정(S-05·S-06 공용, #154) — 화면 테스트로는 닿기 어려운 분기까지 표로
@@ -20,7 +20,12 @@ describe('loadStateOf', () => {
     ['아직 결과 없음(idle)', query({}), 'loading'],
     ['오류 뒤 다시 받는 중', failed(apiError(500), 'fetching'), 'loading'],
     ['오프라인으로 멈춤 — 오류보다 먼저', failed(apiError(500), 'paused'), 'offline'],
-    ['연결 오류(TypeError)', failed(new TypeError('Failed to fetch')), 'offline'],
+    ['연결 오류(NetworkError)', failed(new NetworkError(new TypeError('Failed'))), 'offline'],
+    [
+      '코드 실수의 TypeError — 끊김이 아니라 서버 오류 + 기록(#253)',
+      failed(new TypeError('x')),
+      'server',
+    ],
     ['알 수 없는 오류', failed(new Error('x')), 'server'],
     ['오류 객체가 아닌 값', failed('문자열'), 'server'],
     ['401 — 세션 만료 이동이 맡음', failed(apiError(401, 'UNAUTHORIZED')), 'none'],

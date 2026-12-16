@@ -1,4 +1,5 @@
 import { CSRF_HEADER, needsCsrf, readCsrfToken } from './csrf'
+import { NetworkError } from './errors'
 
 // openapi-fetch에 넘기는 fetch. 쿠키 인증(같은 출처, httpOnly) 위에서 두 가지를 한다(03 §0.1·0.2):
 // 1) 상태 변경 요청에 X-CSRF 헤더
@@ -7,7 +8,10 @@ import { CSRF_HEADER, needsCsrf, readCsrfToken } from './csrf'
 //
 // refresh 결과는 셋으로 나눈다 — 잠깐 끊긴 네트워크나 서버 배포 때문에 학생을 입장 화면으로 보내지 않기 위해서다:
 // - 401·403: 세션이 끝났다 → onSessionExpired(refresh 한 번에 한 번), 원래 401을 돌려준다
-// - 네트워크 오류: 그대로 던진다(fetch와 같은 TypeError — 쿼리는 1회 재시도, flush는 버퍼를 유지)
+// - 네트워크 오류: NetworkError로 던진다(쿼리는 1회 재시도, flush는 버퍼를 유지)
+//
+// 서버에 닿지 못한 요청은 원 요청·refresh·다시 보내기 모두 NetworkError(cause = fetch의 TypeError, #253) —
+// 화면이 코드 실수의 TypeError와 구분해 "인터넷 연결" 안내를 한다
 // - 그 밖(5xx·429·리다이렉트): 세션은 그대로 두고 refresh 응답을 돌려준다(쿼리 재시도 정책이 판단)
 // refresh가 성공했는데 다시 보낸 요청도 401이면(쿠키가 실제로 심어지지 않은 경우) 세션이 끝난 것으로 본다.
 //
@@ -79,10 +83,18 @@ export function createAuthFetch({
 }: AuthFetchOptions = {}): (input: Request) => Promise<Response> {
   let refreshing: Promise<RefreshResult> | null = null
 
+  // fetch가 던지는 TypeError = 서버에 닿지 못함 → NetworkError(#253). 취소·시간 초과(DOMException)는 그대로.
+  // fetch 호출만 감싸므로 이 파일의 다른 코드(Request 만들기 등)에서 난 TypeError는 버그로 남는다
+  function reach(request: Request): Promise<Response> {
+    return baseFetch(request).catch((error: unknown) => {
+      throw error instanceof TypeError ? new NetworkError(error) : error
+    })
+  }
+
   function refreshOnce(origin: string): Promise<RefreshResult> {
     refreshing ??= (async (): Promise<RefreshResult> => {
       // 리다이렉트를 따라가면 그 끝의 200 HTML을 성공으로 잘못 볼 수 있다
-      const response = await baseFetch(
+      const response = await reach(
         withCsrf(
           new Request(new URL(REFRESH_PATH, origin), { method: 'POST', redirect: 'manual' }),
         ),
@@ -108,7 +120,7 @@ export function createAuthFetch({
     const request = withCsrf(input)
     // 본문은 한 번만 읽히므로 보내기 전에 다시 보낼 사본을 떠 둔다
     const retry = request.clone()
-    const response = await baseFetch(request)
+    const response = await reach(request)
 
     const url = new URL(request.url)
     if (response.status !== 401 || url.pathname.startsWith(AUTH_PREFIX)) return response
@@ -119,7 +131,7 @@ export function createAuthFetch({
     if (result.kind === 'unavailable') return result.response.clone()
 
     // refresh가 csrf 쿠키도 새로 주므로 헤더를 다시 읽는다
-    const retried = await baseFetch(withCsrf(retry))
+    const retried = await reach(withCsrf(retry))
     if (retried.status === 401) onSessionExpired?.()
     return retried
   }

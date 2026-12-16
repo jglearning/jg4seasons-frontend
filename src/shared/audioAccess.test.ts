@@ -76,7 +76,7 @@ describe('renewAudioAccess', () => {
     expect(expired).not.toHaveBeenCalled()
     expect(logged).toHaveBeenCalledWith('[audio] 음원 접근 갱신 실패', {
       reason: 'network',
-      name: 'TypeError',
+      name: 'NetworkError', // authFetch가 연결 실패를 감싼 이름(#253)
     })
   })
 })
