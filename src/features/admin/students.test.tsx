@@ -398,13 +398,17 @@ describe('A-02 학생 명단', () => {
 
     await user.click(screen.getByRole('button', { name: '김민준 퇴원' }))
     const panel = screen.getByRole('region', { name: '김민준 퇴원' })
+    // 칸·알림은 명단 표 위 — 포커스를 옮겨 아래쪽 행에서 눌러도 보이게(#259)
+    expect(panel).toHaveFocus()
     expect(panel).toHaveTextContent('퇴원하면 명단에서 빠지고 이 학생은 들어올 수 없음')
     expect(panel).toHaveTextContent(
       '학생 관리의 학생 찾기에서 관리자가 되살리고 반에 다시 넣어야 함',
     )
     await user.click(within(panel).getByRole('button', { name: '퇴원' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('김민준 퇴원 처리함')
+    const done = await screen.findByRole('status')
+    expect(done).toHaveTextContent('김민준 퇴원 처리함')
+    expect(done).toHaveFocus()
     expect(sent).toEqual([
       { method: 'PATCH', path: '/api/v1/admin/students/301', body: { status: 'inactive' } },
     ])
@@ -420,6 +424,7 @@ describe('A-02 학생 명단', () => {
 
     await user.click(screen.getByRole('button', { name: '이서연 반 이동' }))
     const panel = screen.getByRole('region', { name: '이서연 반 이동' })
+    expect(panel).toHaveFocus()
     const move = within(panel).getByRole('button', { name: '반 이동' })
     expect(move).toBeDisabled()
     const select = within(panel).getByRole('combobox', { name: '옮길 반' })
@@ -432,7 +437,9 @@ describe('A-02 학생 명단', () => {
     await user.selectOptions(select, '13')
     await user.click(move)
 
-    expect(await screen.findByRole('status')).toHaveTextContent('이서연 → 겨울 그린 B반 이동함')
+    const done = await screen.findByRole('status')
+    expect(done).toHaveTextContent('이서연 → 겨울 그린 B반 이동함')
+    expect(done).toHaveFocus()
     expect(sent).toEqual([
       { method: 'POST', path: '/api/v1/admin/students/302/move', body: { toClassId: 13 } },
     ])
