@@ -8,7 +8,7 @@ import { Table, type Column } from '../../shared/ui/Table'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { classesQuery, classQuery, type AdminClass } from './adminApi'
 import { ADMIN_COPY } from './adminCopy'
-import { CodeCards } from './CodeCards'
+import { CodeCards } from '../../shared/ui/CodeCards'
 import { koreaShortDateTime, studentStatusLabel } from './format'
 import {
   moveStudent,

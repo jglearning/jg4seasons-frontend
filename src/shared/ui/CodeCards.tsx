@@ -1,24 +1,30 @@
 import { useId } from 'react'
 import { createPortal } from 'react-dom'
-import { levelProps } from '../../shared/level'
-import { qrJoinUrl } from '../../shared/qrJoin'
-import { Button } from '../../shared/ui/Button'
-import { QrSvg } from '../../shared/ui/QrCode'
-import type { QrLibrary } from '../../shared/ui/useQrLibrary'
+import type { components } from '../../api/generated/schema'
+import { levelSeasonLabel } from '../books'
+import { levelProps } from '../level'
+import { qrJoinUrl } from '../qrJoin'
+import { Button } from './Button'
+import { QrSvg } from './QrCode'
+import { Table, type Column } from './Table'
 import { useCardPrint, type CardPrint } from './useCardPrint'
-import { Table, type Column } from '../../shared/ui/Table'
-import type { AdminClass } from './adminApi'
-import { levelSeasonLabel } from '../../shared/books'
-import type { PersonalCodeItem } from './studentsApi'
+import type { QrLibrary } from './useQrLibrary'
 import styles from './CodeCards.module.css'
+
+/** 카드 한 장의 학생(번호가 있는 학생만 — 다시 볼 수 없는 학생은 넘기기 전에 뺀다) */
+export type PersonalCodeItem = components['schemas']['PersonalCodeItem']
 
 // 개인 코드 발급 결과(A-02, ADM-02·AUTH-05 / A-05 명단 가져오기). 평문 코드는 부모 화면의 지역 state로만 들어오고,
 // 화면을 떠나면 사라진다(다시 볼 수 없음 — 잃어버리면 재발급, ADR-22).
 // 인쇄: 카드 묶음을 body 바로 아래에 그려 두고(portal) 인쇄 때만 그것만 보인다(#root는 숨김). A4 한 장에 8장(2×4).
 // 반이 여럿이면(A-05) 반마다 묶음 하나, 둘째 묶음부터 새 쪽. 반 하나만 인쇄할 때는 그 묶음만 그린 뒤 print()
 
-// season은 글자로만 쓴다 — 명단 가져오기 응답(RosterImportedClass)은 season이 string이다
-export type CardClass = Pick<AdminClass, 'name' | 'accessCode' | 'level'> & {
+// 관리자 반·명단 가져오기 반·교사 반이 모두 맞는 모양. season은 글자로만 쓴다
+// (명단 가져오기 응답 RosterImportedClass는 season이 string, 교사 반은 book.season)
+export type CardClass = {
+  name: string
+  accessCode: string
+  level: { code: string; colorHex: string }
   season: string
 }
 
