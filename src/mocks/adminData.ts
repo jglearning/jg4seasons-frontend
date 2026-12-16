@@ -183,7 +183,8 @@ export function resetAdminMock() {
 // 개인 코드는 서버처럼 평문을 보관하지 않는다(겹침 검사용 집합만). 평문은 만들기·재발급 응답에만
 
 type Student = Schemas['StudentResponse']
-type StudentRow = Student & { classId: number }
+/** classId null = 지금 반 없음(퇴원하면 서버가 소속을 모두 끝낸다 — 되살려도 반은 그대로 없음) */
+type StudentRow = Student & { classId: number | null }
 
 let students: StudentRow[] = []
 let usedCodes = new Set<string>()
@@ -215,8 +216,10 @@ const ROSTER_12 = [
 export const STUDENT_MOCK = {
   /** 명단 첫 학생(학생 목 세션 김민준과 같은 id) */
   firstId: 301,
-  /** 이미 퇴원한 학생 */
+  /** 이미 퇴원한 학생(지금 반 없음) */
   inactiveName: '문하준',
+  /** 재원이지만 지금 반이 없는 학생(되살린 뒤 반에 넣지 않은 상태) */
+  noClassName: '문서아',
   /** 이 이름으로 만들면 서버가 400 VALIDATION(칸 오류)을 낸다 */
   invalidName: '오류',
   /** 학원에서 이미 쓰는 개인 코드(학생 목 세션의 코드) — 지정하면 409 PERSONAL_CODE_TAKEN */
@@ -249,16 +252,28 @@ export function resetStudentMock() {
     codeIssuedAt: i === 5 ? null : '2026-11-02T01:00:00Z',
     lastLoginAt: i % 3 === 2 ? null : '2026-11-06T09:00:00Z',
   }))
-  students.push({
-    id: 330,
-    classId: 12,
-    name: STUDENT_MOCK.inactiveName,
-    school: 'A중',
-    grade: '중1',
-    status: 'inactive',
-    codeIssuedAt: '2026-11-02T01:00:00Z',
-    lastLoginAt: null,
-  })
+  students.push(
+    {
+      id: 330,
+      classId: null,
+      name: STUDENT_MOCK.inactiveName,
+      school: 'A중',
+      grade: '중1',
+      status: 'inactive',
+      codeIssuedAt: '2026-11-02T01:00:00Z',
+      lastLoginAt: null,
+    },
+    {
+      id: 331,
+      classId: null,
+      name: STUDENT_MOCK.noClassName,
+      school: 'B중',
+      grade: '중2',
+      status: 'active',
+      codeIssuedAt: '2026-11-02T01:00:00Z',
+      lastLoginAt: null,
+    },
+  )
   syncStudentCounts()
 }
 
@@ -886,9 +901,38 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       const student = students.find((s) => s.id === Number(params.id))
       if (!student) return problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없어요')
       const body = await readJson(request)
+      // 퇴원하면 반 소속을 모두 끝낸다. 되살리기는 상태만(반은 이동으로 — 백엔드 결정 G·L)
+      if (body.status === 'inactive' && student.status === 'active') student.classId = null
       if (body.status === 'active' || body.status === 'inactive') student.status = body.status
       syncStudentCounts()
       return HttpResponse.json(studentView(student))
+    }),
+
+    // 학원 전체 이름 찾기(5.2, 결정 E) — 퇴원 포함, 이름 순, 최대 50명. class = 지금 반, 없으면 null
+    http.post('*/api/v1/admin/students/search', async ({ request }) => {
+      await delay()
+      const denied = adminOnly(request)
+      if (denied) return denied
+      const body = await readJson(request)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      if (name === '' || name.length > 30)
+        return validation(request, [{ field: 'name', message: '이름은 1~30자' }])
+      const items = students
+        .filter((s) => s.name.includes(name))
+        .sort((a, b) => (a.name === b.name ? a.id - b.id : a.name < b.name ? -1 : 1))
+        .slice(0, 50)
+        .map((s): Schemas['StudentSearchItem'] => {
+          const klass = classes.find((c) => c.id === s.classId)
+          return {
+            id: s.id,
+            name: s.name,
+            school: s.school,
+            grade: s.grade,
+            status: s.status,
+            class: klass ? { id: klass.id, name: klass.name } : null,
+          }
+        })
+      return HttpResponse.json<Schemas['StudentSearchResponse']>({ items })
     }),
 
     http.post('*/api/v1/admin/students/:id/move', async ({ request, params }) => {
@@ -897,10 +941,15 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       if (denied) return denied
       const student = students.find((s) => s.id === Number(params.id))
       if (!student) return problem(request, 404, 'NOT_FOUND', '학생을 찾을 수 없어요')
+      if (student.status !== 'active')
+        return problem(request, 409, 'STUDENT_INACTIVE', '퇴원한 학생은 먼저 되살려 주세요')
       const body = await readJson(request)
       const target = classes.find((c) => c.id === body.toClassId)
-      if (!target || target.status !== 'active' || target.id === student.classId)
-        return validation(request, [{ field: 'toClassId', message: '옮길 반을 골라 주세요' }])
+      if (!target) return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      if (target.status !== 'active')
+        return problem(request, 409, 'CLASS_NOT_ACTIVE', '진행 중인 반이 아니에요')
+      if (target.id === student.classId)
+        return problem(request, 409, 'ALREADY_IN_CLASS', '이미 그 반에 있어요')
       student.classId = target.id
       syncStudentCounts()
       return HttpResponse.json(studentView(student))
