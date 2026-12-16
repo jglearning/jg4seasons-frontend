@@ -306,7 +306,7 @@ export function systemHandlers({ problem, readJson, currentUser }: Helpers): Any
       const { enabled, grading, classIds } = await readJson(request)
       if (
         typeof enabled !== 'boolean' ||
-        (grading !== 'self' && grading !== 'ai') ||
+        (grading !== 'self' && grading !== 'ai' && grading !== 'view') ||
         !Array.isArray(classIds) ||
         classIds.some((v) => !Number.isInteger(v) || (v as number) <= 0)
       )
