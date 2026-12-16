@@ -84,9 +84,29 @@ export interface paths {
         put?: never;
         /**
          * 학생 등록
-         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 이 응답에서만 준다(카드 인쇄용, 다시 볼 수 없음). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다. 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음). X-CSRF 필요
+         * @description 1~50명, 응답은 요청 순서. 학생마다 개인 코드(숫자 4자리, 학원 안 고유)를 발급해 평문을 준다(카드 인쇄용, 다시 보기는 카드 보기). 이름·학교·학년은 앞뒤 공백을 지운다(학교·학년이 비면 null), 같은 이름 허용. 다른 학원 반은 404, 진행 중(active)이 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다. 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음). X-CSRF 필요
          */
         post: operations["createClassStudents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/classes/{id}/students/personal-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 반 개인 코드 카드 보기
+         * @description 카드 다시 인쇄용. 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순(같으면 id 순). 지금 개인 코드 평문을 다시 보여 준다 — 재발급하지 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 다른 학원 반 404, 반 상태 무관. 조회마다 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)
+         */
+        get: operations["listClassPersonalCodes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -104,7 +124,7 @@ export interface paths {
         put?: never;
         /**
          * 개인 코드 여러 명 재발급
-         * @description 그 반 현재 소속 학생만 — 하나라도 아니면 404이고 아무도 바꾸지 않는다. 같은 id는 한 번(첫 순서), 응답은 요청 순서. 옛 코드는 바로 못 쓰고 그 학생들의 로그인 유지(refresh)가 모두 끊긴다. 학생마다 감사 로그. X-CSRF 필요
+         * @description 명단·카드가 새어 나갔을 때 반 단위로 옛 코드를 무효로 하는 용도(두고 온 카드 다시 인쇄는 카드 보기). 그 반 현재 소속 학생만 — 하나라도 아니면 404이고 아무도 바꾸지 않는다. 같은 id는 한 번(첫 순서), 응답은 요청 순서. 옛 코드는 바로 못 쓰고 그 학생들의 로그인 유지(refresh)가 모두 끊긴다. 학생마다 감사 로그. X-CSRF 필요
          */
         post: operations["regeneratePersonalCodes"];
         delete?: never;
@@ -164,7 +184,7 @@ export interface paths {
         put?: never;
         /**
          * 명단 가져오기
-         * @description 반 항목 순서대로 새 반(진도표·가입 코드·담당 교사)을 만들거나 기존 반을 쓰고, 학생을 새로 만들어(이미 있는 학생을 찾아 옮기지 않음) 넣는다. 한 트랜잭션 — 검사 오류가 하나라도 있으면 첫 오류로 4xx(400 VALIDATION·404·409 CLASS_NOT_ACTIVE·403 LICENSE_INACTIVE·409 LICENSE_SEATS_FULL)이고 아무것도 만들지 않는다. 경고는 막지 않는다. 개인 코드 평문은 이 응답에서만(카드 인쇄용). 감사 로그 한 줄. X-CSRF 필요
+         * @description 반 항목 순서대로 새 반(진도표·가입 코드·담당 교사)을 만들거나 기존 반을 쓰고, 학생을 새로 만들어(이미 있는 학생을 찾아 옮기지 않음) 넣는다. 한 트랜잭션 — 검사 오류가 하나라도 있으면 첫 오류로 4xx(400 VALIDATION·404·409 CLASS_NOT_ACTIVE·403 LICENSE_INACTIVE·409 LICENSE_SEATS_FULL)이고 아무것도 만들지 않는다. 경고는 막지 않는다. 개인 코드 평문은 카드 인쇄용(다시 보기는 반 카드 보기). 감사 로그 한 줄. X-CSRF 필요
          */
         post: operations["createRosterImport"];
         delete?: never;
@@ -913,6 +933,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher/classes/{classId}/students/personal-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 반 개인 코드 카드 보기
+         * @description 카드 다시 인쇄용. 교사는 진행 중 담당 반, 관리자는 학원 안 반(상태 무관) — 그 밖(다른 학원·담당 아님·끝난 반)은 404, 요청한 교사가 비활성화됐으면 401. 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순(같으면 id 순). 지금 개인 코드 평문을 다시 보여 준다 — 재발급하지 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 조회마다 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)
+         */
+        get: operations["listTeacherClassPersonalCodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher/classes/{classId}/students/{studentId}": {
         parameters: {
             query?: never;
@@ -984,7 +1024,7 @@ export interface paths {
         put?: never;
         /**
          * 개인 코드 재발급
-         * @description 교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404. 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409 PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)
+         * @description 교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404. 새 코드(숫자 4자리, 0으로 시작 가능) 평문(다시 보기는 반 카드 보기). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409 PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)
          */
         post: operations["regeneratePersonalCode"];
         delete?: never;
@@ -1102,7 +1142,7 @@ export interface paths {
         };
         /**
          * 단어시험 제출 조회
-         * @description 본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
+         * @description 본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐리거나 뜻 쓰기(A)에서 허용 답과 달라 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
          */
         get: operations["getWordTestSubmission"];
         put?: never;
@@ -1892,6 +1932,19 @@ export interface components {
             preview: boolean;
             /** @enum {string} */
             role: "student" | "teacher" | "admin" | "superadmin";
+        };
+        PersonalCodeCardItem: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /**
+             * @description 숫자 4자리(0으로 시작 가능). null = 다시 볼 수 없음(이 기능 전에 발급된 뒤 아직 옮기지 않았거나 저장값이 맞지 않음) — 카드에서 빼고 그 학생만 한 명 재발급
+             * @example 0482
+             */
+            personalCode: string | null;
+        };
+        PersonalCodeCardsResponse: {
+            items: components["schemas"]["PersonalCodeCardItem"][];
         };
         PersonalCodeItem: {
             /** Format: int64 */
@@ -2804,6 +2857,19 @@ export interface components {
              */
             no: number;
         };
+        TeacherPersonalCodeCardItem: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /**
+             * @description 숫자 4자리(0으로 시작 가능). null = 다시 볼 수 없음 — 카드에서 빼고 그 학생만 한 명 재발급
+             * @example 0482
+             */
+            personalCode: string | null;
+        };
+        TeacherPersonalCodeCardsResponse: {
+            items: components["schemas"]["TeacherPersonalCodeCardItem"][];
+        };
         TeacherResponse: {
             /** @description 담당 반 id(오름차순) */
             classIds: number[];
@@ -2905,12 +2971,12 @@ export interface components {
              */
             prompt: string;
             /**
-             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 "확인 필요"). 스스로 채점 제출은 학생 표시대로 correct·wrong만
+             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함, 또는 뜻 쓰기(A)에서 허용 답과 달라 판정 못 함(score에 들어가지 않음, 화면은 "확인 필요" — 교사가 written을 보고 판단). 스스로 채점 제출은 학생 표시대로 correct·wrong만
              * @enum {string}
              */
             result: "correct" | "wrong" | "blank" | "unclear";
             /**
-             * @description 서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 ""
+             * @description 서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 "". 뜻 쓰기(A) 허용 답 밖 unclear에는 있음
              * @example beautful
              */
             written: string;
@@ -3122,7 +3188,7 @@ export interface components {
              */
             prompt: string;
             /**
-             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만
+             * @description correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함, 또는 뜻 쓰기(A)에서 허용 답과 달라 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만
              * @enum {string}
              */
             result: "correct" | "wrong" | "blank" | "unclear";
@@ -3561,6 +3627,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StudentCreatedResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listClassPersonalCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PersonalCodeCardsResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
@@ -5039,6 +5136,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SessionListResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTeacherClassPersonalCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TeacherPersonalCodeCardsResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
