@@ -188,6 +188,8 @@ type StudentRow = Student & { classId: number }
 let students: StudentRow[] = []
 let usedCodes = new Set<string>()
 let codeCursor = 0
+// 반 카드 다시 보기(BE #158 ADR 0054) — 서버는 암호문을 두고 복호화한다. 목은 학생 id → 지금 번호. 없으면 null(다시 볼 수 없음)
+const viewCodes = new Map<number, string>()
 
 const ROSTER_12 = [
   ['김민준', 'A중', '중1'],
@@ -219,11 +221,23 @@ export const STUDENT_MOCK = {
   invalidName: '오류',
   /** 학원에서 이미 쓰는 개인 코드(학생 목 세션의 코드) — 지정하면 409 PERSONAL_CODE_TAKEN */
   takenCode: '3817',
+  /** 반 카드 보기에서 번호를 다시 볼 수 없는 학생(personalCode null). 강수아는 코드가 없어서 null */
+  cardMissingName: '이서연',
+  /** 반 카드 보기에서 명단 첫 학생(김민준)의 번호 */
+  firstCardCode: '1000',
 }
 
 export function resetStudentMock() {
   codeCursor = 0
   usedCodes = new Set(['3817'])
+  // 다시 볼 번호는 1000번대(재발급 목 번호 5092 + 37k와 겹치지 않게). 이서연(1번)·강수아(5번)는 없음
+  viewCodes.clear()
+  ROSTER_12.forEach((_, i) => {
+    if (i === 1 || i === 5) return
+    const code = String(1000 + i * 53)
+    viewCodes.set(STUDENT_MOCK.firstId + i, code)
+    usedCodes.add(code)
+  })
   students = ROSTER_12.map(([name, school, grade], i) => ({
     id: STUDENT_MOCK.firstId + i,
     classId: 12,
@@ -266,6 +280,20 @@ function newPersonalCode(): string {
   return code
 }
 
+/** 발급한 번호를 다시 보기용으로 기억한다(서버는 암호문 저장) */
+function remember(studentId: number, code: string): string {
+  viewCodes.set(studentId, code)
+  return code
+}
+
+/** 반 카드 조회(관리자 5.2·교사 4.11) — 지금 이 반 학생만, 이름 순 → 같으면 id 순 */
+export function mockPersonalCodeCards(classId: number): Schemas['PersonalCodeCardItem'][] {
+  return students
+    .filter((s) => s.classId === classId && s.status === 'active')
+    .sort((a, b) => (a.name === b.name ? a.id - b.id : a.name < b.name ? -1 : 1))
+    .map((s) => ({ id: s.id, name: s.name, personalCode: viewCodes.get(s.id) ?? null }))
+}
+
 /** 응답에는 반 id가 없다 */
 function studentView(row: StudentRow): Student {
   const student: Partial<StudentRow> = { ...row }
@@ -306,9 +334,9 @@ export function mockRegeneratePersonalCode(studentId: number, chosen?: string): 
   const row = students.find((s) => s.id === studentId)
   if (row === undefined) return undefined
   row.codeIssuedAt = '2026-12-19T11:00:00Z'
-  if (chosen === undefined) return newPersonalCode()
+  if (chosen === undefined) return remember(studentId, newPersonalCode())
   usedCodes.add(chosen)
-  return chosen
+  return remember(studentId, chosen)
 }
 
 // 학생 선언 뒤에 불러야 한다(resetStudentMock이 위 let을 쓴다)
@@ -536,7 +564,7 @@ function createRosterFromBody(body: Record<string, unknown>): Schemas['RosterImp
       }
       students.push(row)
       createdStudents += 1
-      return { id: row.id, name: row.name, personalCode: newPersonalCode() }
+      return { id: row.id, name: row.name, personalCode: remember(row.id, newPersonalCode()) }
     })
     return {
       classId,
@@ -807,7 +835,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
         students.push(student)
         const code = chosen[i]
         if (code !== undefined) usedCodes.add(code)
-        return { id: student.id, name: student.name, personalCode: code ?? newPersonalCode() }
+        return {
+          id: student.id,
+          name: student.name,
+          personalCode: remember(student.id, code ?? newPersonalCode()),
+        }
       })
       syncStudentCounts()
       return HttpResponse.json<Schemas['StudentCreatedResponse']>({ created }, { status: 201 })
@@ -827,11 +859,25 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
           return validation(request, [{ field: 'studentIds', message: '이 반 학생을 골라 주세요' }])
         const items = targets.map((s) => {
           s.codeIssuedAt = '2026-11-07T03:00:00Z'
-          return { id: s.id, name: s.name, personalCode: newPersonalCode() }
+          return { id: s.id, name: s.name, personalCode: remember(s.id, newPersonalCode()) }
         })
         return HttpResponse.json<Schemas['PersonalCodesResponse']>({ items })
       },
     ),
+
+    // 반 카드 보기(5.2, BE #158) — 학원 안 반이면 상태 무관. 응답은 no-store
+    http.get('*/api/v1/admin/classes/:id/students/personal-codes', async ({ request, params }) => {
+      await delay()
+      const denied = adminOnly(request)
+      if (denied) return denied
+      const classId = Number(params.id)
+      if (!classes.some((c) => c.id === classId))
+        return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없어요')
+      return HttpResponse.json<Schemas['PersonalCodeCardsResponse']>(
+        { items: mockPersonalCodeCards(classId) },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }),
 
     http.patch('*/api/v1/admin/students/:id', async ({ request, params }) => {
       await delay()

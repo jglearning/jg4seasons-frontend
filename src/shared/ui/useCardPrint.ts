@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useQrLibrary, type QrLibrary } from '../../shared/ui/useQrLibrary'
+import { useQrLibrary, type QrLibrary } from './useQrLibrary'
 
 // 학생 카드 인쇄(CodeCards의 PrintSheets와 같이 쓴다). 반이 여럿이면(A-05) 한 반만 골라 인쇄할 수 있다 —
 // 그 묶음만 그린 뒤 print(), 인쇄 창이 닫히면(afterprint) 다시 모두

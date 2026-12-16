@@ -1,0 +1,159 @@
+/* 반 학생 카드 보기 창(A-02·T-02) — 교사·관리자 화면 규칙: 그림자·그라데이션 없음, 선과 글자 */
+
+/* 열기 전 확인 한 줄 — 버튼 자리에 글과 두 버튼 */
+.confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.confirmText {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.error {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* 화면 전체를 흰 면으로 덮는다(뒤 화면의 명단이 보이지 않게) */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.titleSub {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.topActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* 스크롤 칸은 화면 전체 폭(스크롤바가 화면 끝에), 내용은 가운데 560 */
+  padding: var(--space-6) max(var(--space-6), calc((100% - 560px) / 2));
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+/* 본문이 스크롤한다 — 안의 항목은 줄이지 않는다(줄이면 표의 가로 스크롤 칸이 세로로도 따로 스크롤됨) */
+.body > * {
+  flex-shrink: 0;
+}
+
+.missing {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card-teacher);
+}
+
+.missingTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+/* 문구가 두 줄로 꺾여도 아이콘은 줄이지 않는다 */
+.missingTitle svg {
+  flex: none;
+}
+
+.missingList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missingItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 14px;
+}
+
+/* 표 줄의 QR·한 장 인쇄 */
+.rowActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* 한 학생 카드(인쇄 카드와 같은 모양)를 화면 가운데 — 학생이 폰으로 찍는다 */
+.qrView {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  min-height: 0;
+}
+
+.qrView > :first-child {
+  align-self: flex-start;
+}
+
+.qrView > * {
+  flex-shrink: 0;
+}
+
+/* 360 폭: 카드(89mm ≈ 336px) + 양옆 24px이면 넘친다 — 양옆만 줄인다 */
+@media (max-width: 400px) {
+  .qrView {
+    padding-inline: var(--space-3);
+  }
+}
+
+.muted {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.rules {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: 13px;
+  color: var(--muted);
+}

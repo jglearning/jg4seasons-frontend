@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { useBlocker } from 'react-router'
 import { Button } from '../../../shared/ui/Button'
-import { CodeTable, PrintSheets, type CardGroup } from '../CodeCards'
-import { useCardPrint } from '../useCardPrint'
+import { CodeTable, PrintSheets, type CardGroup } from '../../../shared/ui/CodeCards'
+import { useCardPrint } from '../../../shared/ui/useCardPrint'
 import adminStyles from '../Admin.module.css'
 import type { RosterImportedClass, RosterResult } from './rosterApi'
 import styles from './Roster.module.css'
@@ -99,7 +99,7 @@ function ResultClass({
   )
 }
 
-/** 결과 화면에서 앱 안 다른 화면으로 가려 하면 한 번 묻는다(사이드바 클릭 — 개인 코드를 다시 볼 수 없음) */
+/** 결과 화면에서 앱 안 다른 화면으로 가려 하면 한 번 묻는다(사이드바 클릭 — 카드를 인쇄했는지 확인) */
 function LeaveGuard() {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname,
@@ -113,8 +113,8 @@ function LeaveGuard() {
   return (
     <div className={styles.leaveBox} role="alert">
       <p>
-        <strong>이 화면을 떠나면 개인 코드를 다시 볼 수 없습니다.</strong> 카드를 인쇄했는지 확인해
-        주세요.
+        <strong>카드를 인쇄했는지 확인해 주세요.</strong> 나중에 학생 명단의 &apos;카드
+        보기·인쇄&apos;에서 같은 번호로 다시 인쇄할 수 있습니다.
       </p>
       <div className={styles.leaveActions}>
         <Button size="teacher" ref={stay} onClick={() => blocker.reset()}>

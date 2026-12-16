@@ -150,7 +150,9 @@ describe('T-04 학생 상세', () => {
     const result = await screen.findByRole('status')
     const code = within(result).getByText(/^\d{4}$/).textContent ?? ''
     expect(result).toHaveTextContent(`김민준 새 개인 코드 ${code}`)
-    expect(result).toHaveTextContent('이 화면을 나가면 다시 볼 수 없습니다')
+    expect(result).toHaveTextContent(
+      "학생에게 바로 알려 주세요. 반 목록의 '카드 보기·인쇄'에서 다시 볼 수 있습니다",
+    )
     // 결과 상자가 있어도 재발급 버튼은 상자 안이 아니라 제목과 같은 머리 줄에 다시 보인다
     const again = screen.getByRole('button', { name: '개인 코드 재발급' })
     expect(result).not.toContainElement(again)

@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import QRCode from 'qrcode'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
-import { resetAdminMock } from '../../mocks/adminData'
+import { resetAdminMock, STUDENT_MOCK } from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { resetTeacherMock, TEACHER_MOCK } from '../../mocks/teacherData'
@@ -294,6 +294,119 @@ describe('T-02 반 입장 QR·링크', () => {
     expect(await within(a).findByRole('status')).toHaveTextContent(
       `복사하지 못함 — ${joinUrl('G7KM2XP4')}`,
     )
+  })
+})
+
+// 반 카드 보기·인쇄(4.11, BE #158) — 공용 창의 세부 동작은 shared/ui/code-cards-dialog.test.tsx
+describe('T-02 학생 카드 보기·인쇄', () => {
+  const CARDS_PATH = '/api/v1/teacher/classes/12/students/personal-codes'
+  let cardGets: number
+
+  beforeEach(() => {
+    cardGets = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname === CARDS_PATH) cardGets += 1
+    })
+  })
+
+  async function openCards(user: ReturnType<typeof userEvent.setup>) {
+    const a = await card('겨울 그린 A반')
+    await user.click(within(a).getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' }))
+    expect(
+      within(a).getByRole('group', { name: '겨울 그린 A반 카드 보기 확인' }),
+    ).toHaveTextContent('교실 화면에 띄워 두었다면 끄고 열기')
+    await user.click(within(a).getByRole('button', { name: '번호 보기' }))
+    return screen.findByRole('dialog', { name: '겨울 그린 A반 학생 카드' })
+  }
+
+  it('반 QR 옆 버튼 → 확인 → 창 안에서만 번호, null 학생은 T-04 재발급 링크, 쿼리 캐시에 없음', async () => {
+    const { client } = renderAt('/teacher')
+    const user = userEvent.setup()
+    const a = await card('겨울 그린 A반')
+    // 반 QR·링크와 같은 줄
+    const row = within(a).getByRole('button', { name: '겨울 그린 A반 입장 QR' }).parentElement!
+    expect(
+      within(row).getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' }),
+    ).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+
+    const dialog = await openCards(user)
+    expect(cardGets).toBe(1)
+    const table = within(dialog).getByRole('table', { name: '개인 코드' })
+    expect(within(table).getByRole('row', { name: /김민준/ })).toHaveTextContent(
+      STUDENT_MOCK.firstCardCode,
+    )
+    expect(table).not.toHaveTextContent(STUDENT_MOCK.cardMissingName)
+    // 인쇄 카드의 칩은 교사 반의 레벨·book.season
+    const sheet = document.body.querySelector(':scope > [aria-hidden="true"]')!
+    expect(sheet).toHaveTextContent('그린 · 겨울')
+    expect(sheet).toHaveTextContent('G7KM2XP4')
+
+    const missing = within(dialog).getByRole('region', { name: '번호를 다시 볼 수 없는 학생' })
+    expect(within(missing).getByRole('link', { name: '이서연 재발급하러 가기' })).toHaveAttribute(
+      'href',
+      '/teacher/classes/12/students/302',
+    )
+
+    const queries = client.getQueryCache().getAll()
+    expect(queries.some((q) => JSON.stringify(q.queryKey).includes('personal-codes'))).toBe(false)
+    expect(JSON.stringify(queries.map((q) => q.state.data))).not.toContain(
+      STUDENT_MOCK.firstCardCode,
+    )
+  })
+
+  it('재발급하러 가면 T-04로, 번호는 사라진다', async () => {
+    const { router } = renderAt('/teacher')
+    const user = userEvent.setup()
+    const dialog = await openCards(user)
+    await user.click(within(dialog).getByRole('link', { name: '이서연 재발급하러 가기' }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/teacher/classes/12/students/302'),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+  })
+
+  it('뒤로가기는 창만 닫고 반 목록에 남는다(번호는 DOM에 없음)', async () => {
+    const { router } = renderAt('/teacher')
+    const user = userEvent.setup()
+    await openCards(user)
+    expect(router.state.location.state).toEqual({ codeCards: 12 })
+
+    await act(() => router.navigate(-1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '반 목록', level: 1 })).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(STUDENT_MOCK.firstCardCode)
+  })
+
+  it('404(끝난 반·담당 아닌 반)면 안내, 창은 열리지 않는다', async () => {
+    server.use(
+      http.get(`*${CARDS_PATH}`, () =>
+        HttpResponse.json(
+          { title: '반을 찾을 수 없습니다', status: 404, code: 'NOT_FOUND' },
+          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    renderAt('/teacher')
+    const user = userEvent.setup()
+    const a = await card('겨울 그린 A반')
+    await user.click(within(a).getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' }))
+    await user.click(within(a).getByRole('button', { name: '번호 보기' }))
+    expect(await within(a).findByRole('alert')).toHaveTextContent(
+      '카드를 볼 수 없음. 끝난 반이거나 담당 반이 아님',
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('번호 보기를 연타해도 요청은 한 번', async () => {
+    renderAt('/teacher')
+    const user = userEvent.setup()
+    const a = await card('겨울 그린 A반')
+    await user.click(within(a).getByRole('button', { name: '겨울 그린 A반 카드 보기·인쇄' }))
+    await user.tripleClick(within(a).getByRole('button', { name: '번호 보기' }))
+    await screen.findByRole('dialog')
+    expect(cardGets).toBe(1)
   })
 })
 

@@ -52,6 +52,29 @@
   gap: var(--space-2);
 }
 
+/* 머리 오른쪽 버튼 묶음(A-02 카드 보기·학생 추가) */
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 카드 보기 확인 중: 확인 줄을 제목 아래 한 줄로 내리고, 학생 추가는 숨긴다(재발급 확인 중 전체 선택을 숨기는 것과 같음) */
+.head:has(.headActions [role='group']) {
+  flex-wrap: wrap;
+}
+
+.head:has(.headActions [role='group']) .headActions {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+
+.headActions:has([role='group']) .headAdd {
+  display: none;
+}
+
 .check {
   display: inline-flex;
   align-items: center;

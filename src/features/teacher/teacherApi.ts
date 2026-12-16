@@ -122,6 +122,19 @@ export async function regeneratePersonalCode(
 }
 
 /**
+ * 반 카드 보기(4.11, BE #158 ADR 0054) — 재발급 없이 지금 번호. 진행 중 담당 반만(그 밖은 404).
+ * 조회마다 서버 감사 기록이 남는다. 평문이라 queryOptions로 만들지 않는다 — 부르는 화면의 지역 state에만
+ */
+export async function classPersonalCodes(classId: number) {
+  const result = await unwrap(
+    api.GET('/api/v1/teacher/classes/{classId}/students/personal-codes', {
+      params: { path: { classId } },
+    }),
+  )
+  return result.items
+}
+
+/**
  * 미리보기 학생으로 들어가기(TCH-10, BE #115). 성공하면 학생 쿠키가 교사 쿠키를 덮어쓰고
  * 이 기기의 교사 세션은 서버에서도 끊긴다. reset = 기록이 빈 새 미리보기 학생으로 바꾼 뒤 들어가기
  */

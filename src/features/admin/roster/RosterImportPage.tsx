@@ -79,7 +79,7 @@ export function RosterImportPage() {
   const stale = check !== null && JSON.stringify(check.body) !== JSON.stringify(body)
   const creating = createSubmit.pending
 
-  // 만드는 중·결과 화면에서 새로고침·탭 닫기 → 브라우저 기본 확인(결과의 개인 코드는 다시 볼 수 없다)
+  // 만드는 중·결과 화면에서 새로고침·탭 닫기 → 브라우저 기본 확인(결과 화면의 카드를 인쇄하기 전에 떠나지 않게)
   const guardUnload = creating || result !== null
   useEffect(() => {
     if (!guardUnload) return
