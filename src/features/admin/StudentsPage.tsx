@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { errorMessage } from '../../shared/errorMessage'
 import { Button, ButtonLink } from '../../shared/ui/Button'
@@ -56,6 +56,11 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
   const [action, setAction] = useState<RowAction | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const regen = useSubmit(ADMIN_COPY)
+  // 알림은 명단 표 위에 뜬다 — 아래쪽 행에서 처리하면 화면 밖이라 반응이 없어 보였다(#259). 포커스로 그 자리까지 스크롤
+  const doneRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (done !== null) doneRef.current?.focus()
+  }, [done])
 
   const active = students.filter((s) => s.status === 'active')
   // 퇴원했거나 다른 반으로 간 학생은 선택에서 뺀다
@@ -188,7 +193,7 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
       )}
 
       {done && (
-        <p className={styles.done} role="status">
+        <p ref={doneRef} tabIndex={-1} className={styles.done} role="status">
           {done}
         </p>
       )}
@@ -287,6 +292,11 @@ function ActionPanel({
   )
   const [toClassId, setToClassId] = useState('')
   const submit = useSubmit(ADMIN_COPY)
+  // 칸은 명단 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 화면 밖에서 열려 반응이 없어 보였다(#259)
+  const panelRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
 
   async function confirm() {
     if (kind === 'move') {
@@ -303,7 +313,7 @@ function ActionPanel({
   const title = `${student.name} ${ACTION_TITLE[kind]}`
   const generalError = submit.formError(['toClassId'])
   return (
-    <section className={styles.panel} aria-label={title}>
+    <section ref={panelRef} tabIndex={-1} className={styles.panel} aria-label={title}>
       <h2 className={styles.sectionTitle}>{title}</h2>
       {kind === 'move' && (
         <SelectField

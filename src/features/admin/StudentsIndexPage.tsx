@@ -79,6 +79,11 @@ function StudentSearch() {
   const [action, setAction] = useState<RowAction | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const search = useSubmit(ADMIN_COPY)
+  // 알림은 결과 표 위에 뜬다 — 긴 결과의 아래쪽 행에서 처리하면 화면 밖이라 포커스로 그 자리까지 스크롤(#259)
+  const doneRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (done !== null) doneRef.current?.focus()
+  }, [done])
 
   async function find(event: SubmitEvent) {
     event.preventDefault()
@@ -171,7 +176,7 @@ function StudentSearch() {
       )}
 
       {done && (
-        <p className={styles.done} role="status">
+        <p ref={doneRef} tabIndex={-1} className={styles.done} role="status">
           {done}
         </p>
       )}

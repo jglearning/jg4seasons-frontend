@@ -155,9 +155,12 @@ describe('A-02 되살리기·반 넣기', () => {
     sent = []
     await user.click(within(panel).getByRole('button', { name: '되살리기' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    const done = await screen.findByRole('status')
+    expect(done).toHaveTextContent(
       `${STUDENT_MOCK.inactiveName} 되살림. 이어서 반 넣기를 해야 합니다`,
     )
+    // 알림은 결과 표 위 — 포커스를 옮겨 아래쪽 행에서 처리해도 보이게(#259)
+    expect(done).toHaveFocus()
     expect(sent[0]).toEqual({
       method: 'PATCH',
       path: '/api/v1/admin/students/330',
