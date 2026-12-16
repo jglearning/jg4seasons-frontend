@@ -1082,7 +1082,7 @@ export interface paths {
         };
         /**
          * 회차의 단어시험 영역별 상태(허브)
-         * @description 영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만. 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
+         * @description 영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만(정답만 보기 submitted는 null). 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED
          */
         get: operations["getWordTestHub"];
         put?: never;
@@ -1161,8 +1161,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 스스로 채점 제출의 정답
-         * @description 사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음). 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다
+         * 스스로 채점·정답만 보기 제출의 정답
+         * @description 사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순. 스스로 채점(self)은 제출 때 있던 문항만(뒤에 추가된 문항은 없음), 정답만 보기(view)는 그 회차·영역의 지금 문항(제출 뒤 시험지가 바뀌면 개수가 total과 다를 수 있고, 문항이 모두 없어지면 빈 items). 본인 제출이 아니면 404 NOT_FOUND, AI 채점(ai) 제출이면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다
          */
         get: operations["getWordTestAnswerKey"];
         put?: never;
@@ -2913,10 +2913,10 @@ export interface components {
              */
             gradedAt: string | null;
             /**
-             * @description 채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로
+             * @description 채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만), view 정답만 보기(늘 submitted). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로
              * @enum {string}
              */
-            gradingMode: "self" | "ai";
+            gradingMode: "self" | "ai" | "view";
             /** Format: int64 */
             id: number;
             /** @description 답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500. 보관 기간이 지나 저장소에서 지운 사진도 주소는 나오고 열면 실패한다(화면은 이미지 로드 실패로 처리) */
@@ -2938,10 +2938,10 @@ export interface components {
             /** @enum {string} */
             section: "A" | "B" | "C" | "D";
             /**
-             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 점수·items 없음). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
-            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
+            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed" | "submitted";
             student: components["schemas"]["TeacherWordTestStudentRef"];
             /**
              * Format: date-time
@@ -3022,10 +3022,10 @@ export interface components {
              */
             attemptNo: number;
             /**
-             * @description 채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로
+             * @description 채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만), view 정답만 보기(늘 submitted). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로
              * @enum {string}
              */
-            gradingMode: "self" | "ai";
+            gradingMode: "self" | "ai" | "view";
             /**
              * Format: int64
              * @description 제출 id(D-6 경로)
@@ -3037,10 +3037,10 @@ export interface components {
              */
             score: number | null;
             /**
-             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 점수 없음). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
-            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
+            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed" | "submitted";
             /**
              * Format: date-time
              * @description 제출 시각(UTC)
@@ -3141,10 +3141,10 @@ export interface components {
         };
         WordTestHubSection: {
             /**
-             * @description 가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null
+             * @description 가장 최근 제출의 채점 방식 self·ai·view(정답만 보기). 제출이 없거나 unavailable이면 null
              * @enum {string|null}
              */
-            gradingMode: "self" | "ai" | null;
+            gradingMode: "self" | "ai" | "view" | null;
             /**
              * Format: int32
              * @description 맞은 문항 수. done일 때만, 그 밖은 null
@@ -3156,10 +3156,10 @@ export interface components {
              */
             section: "A" | "B" | "C" | "D";
             /**
-             * @description unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다
+             * @description unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기) · submitted(정답만 보기 제출을 냄, 점수 없음). 그 영역의 가장 최근 제출 하나로 정한다
              * @enum {string}
              */
-            state: "unavailable" | "not_started" | "awaiting_mark" | "grading" | "done" | "retake";
+            state: "unavailable" | "not_started" | "awaiting_mark" | "grading" | "done" | "retake" | "submitted";
             /**
              * Format: int64
              * @description 가장 최근 제출 id. 제출이 없거나 unavailable이면 null
@@ -3269,10 +3269,10 @@ export interface components {
             /** @description 학원 단어시험 켜기(features.wordTest) */
             enabled: boolean;
             /**
-             * @description 채점 방식. 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로
+             * @description 채점 방식. self 스스로 채점, ai 사진 채점, view 정답만 보기(점수 없음). 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로
              * @enum {string}
              */
-            grading: "self" | "ai";
+            grading: "self" | "ai" | "view";
         };
         WordTestSettingsResponse: {
             /** @description 단어시험을 쓸 반 id, 오름차순. null = 학원 전체(예전 설정 — 이 API로는 만들 수 없다). 빈 배열 = 아무 반도 아님 */
@@ -3282,10 +3282,10 @@ export interface components {
             /** @description 학원 단어시험 켜기(features.wordTest) */
             enabled: boolean;
             /**
-             * @description 채점 방식. 설정이 없으면 self
+             * @description 채점 방식 self·ai·view(정답만 보기). 설정이 없으면 self
              * @enum {string}
              */
-            grading: "self" | "ai";
+            grading: "self" | "ai" | "view";
         };
         WordTestSubmission: {
             /**
@@ -3312,10 +3312,10 @@ export interface components {
             /** @enum {string} */
             section: "A" | "B" | "C" | "D";
             /**
-             * @description pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음, 틀린 번호를 저장하면 graded). rejected는 2단계(지금은 오지 않음)
+             * @description pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음, 틀린 번호를 저장하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 다시 조회하지 않음, 점수·items 없음). rejected는 2단계(지금은 오지 않음)
              * @enum {string}
              */
-            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
+            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed" | "submitted";
             /**
              * Format: date-time
              * @description 제출 시각(UTC)
@@ -3357,10 +3357,10 @@ export interface components {
              */
             id: number;
             /**
-             * @description 제출 상태. 새 제출은 AI 채점이면 pending, 스스로 채점이면 confirming(정답을 보고 틀린 번호를 저장할 차례)
+             * @description 제출 상태. 새 제출은 AI 채점이면 pending, 스스로 채점이면 confirming(정답을 보고 틀린 번호를 저장할 차례), 정답만 보기면 submitted(정답 조회로 넘어감, 점수 없음)
              * @enum {string}
              */
-            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed";
+            status: "pending" | "grading" | "confirming" | "graded" | "rejected" | "failed" | "submitted";
         };
         WordTestUploadRequest: {
             /**
@@ -5497,7 +5497,7 @@ export interface operations {
                     "*/*": components["schemas"]["WordTestSubmitResponse"];
                 };
             };
-            /** @description 새 제출(AI 채점 pending, 스스로 채점 confirming) */
+            /** @description 새 제출(AI 채점 pending, 스스로 채점 confirming, 정답만 보기 submitted) */
             202: {
                 headers: {
                     [name: string]: unknown;
