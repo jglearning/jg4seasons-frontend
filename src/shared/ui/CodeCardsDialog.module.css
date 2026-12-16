@@ -138,6 +138,13 @@
   flex-shrink: 0;
 }
 
+/* 360 폭: 카드(89mm ≈ 336px) + 양옆 24px이면 넘친다 — 양옆만 줄인다 */
+@media (max-width: 400px) {
+  .qrView {
+    padding-inline: var(--space-3);
+  }
+}
+
 .muted {
   margin: 0;
   font-size: 14px;
