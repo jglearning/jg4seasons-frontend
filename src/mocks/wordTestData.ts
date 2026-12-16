@@ -796,6 +796,7 @@ export function wordTestTeacherHandlers({ problem, currentUser }: Helpers): AnyH
       if (
         lessonCode === undefined ||
         student === undefined ||
+        student.classId === null ||
         section === undefined ||
         !teacherHasSection(lessonCode, section)
       )

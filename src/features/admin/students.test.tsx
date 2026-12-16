@@ -391,7 +391,7 @@ describe('A-02 학생 명단', () => {
     expect(screen.getByText('선택 0명')).toBeInTheDocument()
   })
 
-  it('퇴원: 되돌릴 수 없다고 알리고, 한 번 더 → PATCH status inactive, 명단에서 빠진다', async () => {
+  it('퇴원: 되돌리는 곳(학생 찾기)을 알리고, 한 번 더 → PATCH status inactive, 명단에서 빠진다', async () => {
     const user = userEvent.setup()
     renderAt('/admin/classes/12/students')
     await rosterTable()
@@ -399,7 +399,9 @@ describe('A-02 학생 명단', () => {
     await user.click(screen.getByRole('button', { name: '김민준 퇴원' }))
     const panel = screen.getByRole('region', { name: '김민준 퇴원' })
     expect(panel).toHaveTextContent('퇴원하면 명단에서 빠지고 이 학생은 들어올 수 없음')
-    expect(panel).toHaveTextContent('이 화면에서는 되돌릴 수 없음')
+    expect(panel).toHaveTextContent(
+      '학생 관리의 학생 찾기에서 관리자가 되살리고 반에 다시 넣어야 함',
+    )
     await user.click(within(panel).getByRole('button', { name: '퇴원' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('김민준 퇴원 처리함')

@@ -9,3 +9,13 @@ export const ADMIN_COPY: Copy = {
     FORBIDDEN: '관리자만 할 수 있습니다',
   },
 }
+
+// 학생 찾기의 되살리기·반 넣기(ADM-05). 끝난 반 문구는 학생 추가와 뜻이 달라 이 화면에서만
+export const RESTORE_COPY: Copy = {
+  codes: {
+    ...ADMIN_COPY.codes,
+    STUDENT_INACTIVE: '퇴원한 학생은 먼저 되살려야 합니다',
+    CLASS_NOT_ACTIVE: '진행 중인 반이 아닙니다. 반을 다시 고르세요',
+    ALREADY_IN_CLASS: '이미 그 반에 있습니다',
+  },
+}

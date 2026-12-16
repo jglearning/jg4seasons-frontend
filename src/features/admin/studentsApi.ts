@@ -63,6 +63,20 @@ export async function classPersonalCodes(classId: number) {
   return result.items
 }
 
+export type StudentSearchItem = Schemas['StudentSearchItem']
+
+/**
+ * 학원 전체 이름 찾기(5.2) — 퇴원 포함, 이름 순, 최대 50명. class는 지금 반, 없으면(퇴원) null.
+ * 찾는 말이 이름이라 queryOptions로 만들지 않는다(쿼리 키에 이름 금지) — 부르는 화면의 지역 state에만
+ */
+export async function searchStudents(name: string): Promise<StudentSearchItem[]> {
+  const result = await unwrap(api.POST('/api/v1/admin/students/search', { body: { name } }))
+  return result.items
+}
+
+/** 한 번에 오는 최대 수 — 이만큼 오면 더 있을 수 있다 */
+export const STUDENT_SEARCH_LIMIT = 50
+
 export function setStudentStatus(id: number, status: StudentStatus) {
   return unwrap(
     api.PATCH('/api/v1/admin/students/{id}', { params: { path: { id } }, body: { status } }),
