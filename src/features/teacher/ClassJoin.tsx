@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { qrClassJoinUrl } from '../../shared/qrJoin'
 import { Button } from '../../shared/ui/Button'
@@ -20,7 +20,12 @@ export function ClassJoinActions({
   classId,
   className,
   accessCode,
-}: ClassJoinProps & { classId: number }) {
+  children,
+}: ClassJoinProps & {
+  classId: number
+  /** 같은 줄에 둘 입장 수단(학생 카드 보기·인쇄 — 반 QR과 학생 카드는 둘 다 입장 수단) */
+  children?: ReactNode
+}) {
   // 창을 방문 기록 하나로 연다(#215) — 휴대폰 뒤로가기가 창을 닫고, 반 목록에 남는다.
   // 반 목록은 로그인 직후 첫 화면이라 기록 없이 열면 뒤로가기가 사이트 밖으로 나갔다. 주소는 그대로(?qr= 없이)
   const location = useLocation()
@@ -82,6 +87,7 @@ export function ClassJoinActions({
         >
           입장 링크 복사
         </Button>
+        {children}
       </div>
       <p className={styles.copyLine} role="status">
         {copy === 'copied' && '링크를 복사함'}

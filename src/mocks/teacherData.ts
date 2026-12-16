@@ -4,6 +4,7 @@ import {
   mockActiveClasses,
   mockActiveStudents,
   mockChosenCode,
+  mockPersonalCodeCards,
   mockRegeneratePersonalCode,
   mockStudent,
 } from './adminData'
@@ -496,6 +497,23 @@ export function teacherHandlers({
               },
       })
     }),
+
+    // 4.11 반 카드 보기(BE #158) — 진행 중 담당 반만. 끝난 반·담당 아닌 반은 404(403 아님). 응답은 no-store.
+    // 아래 4.3(students/:studentId)보다 먼저 둔다 — 뒤에 두면 personal-codes를 학생 id로 받아 간다
+    http.get(
+      '*/api/v1/teacher/classes/:classId/students/personal-codes',
+      async ({ request, params }) => {
+        await delay()
+        const user = staffOnly(request)
+        if (user instanceof Response) return user
+        const c = visibleClasses(user).find((x) => x.id === Number(params.classId))
+        if (c === undefined) return problem(request, 404, 'NOT_FOUND', '반을 찾을 수 없습니다')
+        return HttpResponse.json<Schemas['TeacherPersonalCodeCardsResponse']>(
+          { items: mockPersonalCodeCards(c.id) },
+          { headers: { 'Cache-Control': 'no-store' } },
+        )
+      },
+    ),
 
     // 4.3 학생 상세 — 열린 회차만, 최근 회차 먼저
     http.get(
