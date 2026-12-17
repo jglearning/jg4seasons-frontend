@@ -38,9 +38,18 @@ export function StudentActionPanel({
   const submit = useSubmit(RESTORE_COPY)
   // 칸은 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 키보드·스크린 리더가 열린 줄 모른다
   const panelRef = useRef<HTMLElement>(null)
+  // 취소하면 칸을 연 버튼으로 돌려준다 — 칸이 사라지며 포커스가 페이지 맨 앞으로 튀지 않게.
+  // ??= 는 StrictMode가 effect를 두 번 실행할 때 칸 자신을 기억하지 않으려고
+  const openerRef = useRef<Element | null>(null)
   useEffect(() => {
+    openerRef.current ??= document.activeElement
     panelRef.current?.focus()
   }, [])
+
+  function cancel() {
+    onClose()
+    if (openerRef.current instanceof HTMLElement) openerRef.current.focus()
+  }
 
   async function confirm() {
     if (kind === 'restore') {
@@ -105,7 +114,7 @@ export function StudentActionPanel({
         >
           {submit.pending ? '처리 중' : ACTION_TITLE[kind]}
         </Button>
-        <Button variant="secondary" size="teacher" onClick={onClose}>
+        <Button variant="secondary" size="teacher" onClick={cancel}>
           취소
         </Button>
       </div>

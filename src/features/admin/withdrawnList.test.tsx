@@ -233,12 +233,15 @@ describe('A-02 퇴원생 목록에서 되살리기', () => {
     await user.click(within(table).getByRole('button', { name: `${NAME} 되살리기` }))
     await user.click(screen.getByRole('button', { name: '취소' }))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    // 칸이 사라지면 포커스를 칸을 연 버튼으로 돌려준다(키보드가 페이지 맨 앞으로 튀지 않게)
+    expect(within(table).getByRole('button', { name: `${NAME} 되살리기` })).toHaveFocus()
 
     const place = await restoreFromList(user, NAME)
     await user.click(within(place).getByRole('button', { name: '취소' }))
     expect(screen.getByRole('status')).toHaveTextContent(
       `${NAME} 되살림. 반은 학생 찾기에서 넣을 수 있습니다`,
     )
+    expect(screen.getByRole('status')).toHaveFocus()
   })
 
   it('열려 있는 찾기 결과도 다시 받는다: 목록에서 되살리면 찾기 행이 재원으로', async () => {
