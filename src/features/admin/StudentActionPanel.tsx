@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ApiError } from '../../api/errors'
 import { Button } from '../../shared/ui/Button'
 import { SelectField } from '../../shared/ui/SelectField'
@@ -7,6 +7,7 @@ import { useSubmit } from '../../shared/useSubmit'
 import { classOptionsQuery } from './adminApi'
 import { ACTION_TITLE, RESTORE_COPY } from './adminCopy'
 import { moveStudent, setStudentStatus } from './studentsApi'
+import { usePanelFocus } from './usePanelFocus'
 import styles from './Admin.module.css'
 
 export type StudentAction = {
@@ -36,19 +37,11 @@ export function StudentActionPanel({
   const targets = classes.data?.items ?? []
   const [toClassId, setToClassId] = useState('')
   const submit = useSubmit(RESTORE_COPY)
-  // 칸은 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 키보드·스크린 리더가 열린 줄 모른다
-  const panelRef = useRef<HTMLElement>(null)
-  // 취소하면 칸을 연 버튼으로 돌려준다 — 칸이 사라지며 포커스가 페이지 맨 앞으로 튀지 않게.
-  // ??= 는 StrictMode가 effect를 두 번 실행할 때 칸 자신을 기억하지 않으려고
-  const openerRef = useRef<Element | null>(null)
-  useEffect(() => {
-    openerRef.current ??= document.activeElement
-    panelRef.current?.focus()
-  }, [])
+  const { panelRef, returnFocus } = usePanelFocus()
 
   function cancel() {
     onClose()
-    if (openerRef.current instanceof HTMLElement) openerRef.current.focus()
+    returnFocus()
   }
 
   async function confirm() {

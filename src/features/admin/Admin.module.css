@@ -205,6 +205,11 @@
   margin: 0;
 }
 
+/* 흐린 안내도 같은 칸의 .notice와 같은 크기(없으면 body 16px) */
+.panel .muted {
+  font-size: 14px;
+}
+
 .done {
   margin: 0 0 var(--space-4);
   font-size: 14px;
