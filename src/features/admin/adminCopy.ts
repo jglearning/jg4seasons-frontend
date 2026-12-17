@@ -19,3 +19,6 @@ export const RESTORE_COPY: Copy = {
     ALREADY_IN_CLASS: '이미 그 반에 있습니다',
   },
 }
+
+// 되살리기·반 넣기 버튼과 확인 칸 제목(학생 찾기·퇴원생 목록)
+export const ACTION_TITLE = { restore: '되살리기', place: '반 넣기' } as const

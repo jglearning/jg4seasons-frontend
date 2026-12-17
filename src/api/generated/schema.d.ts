@@ -253,6 +253,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/students/withdrawn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 퇴원생 목록
+         * @description 그 학원 퇴원 학생(ADR 0057). 퇴원 최근 순, 같은 시각은 id 역순, 퇴원 시각을 모르는 학생(감사 기록 없던 옛 퇴원생)은 맨 뒤. withdrawnBy는 퇴원시킨 사람의 지금 이름, 모르면 null. 되살린 학생은 빠진다. 관리자만(교사 403). page 0~100000, size 1~100(기본 50), 밖이면 400 VALIDATION
+         */
+        get: operations["listWithdrawn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/students/{id}": {
         parameters: {
             query?: never;
@@ -268,7 +288,7 @@ export interface paths {
         head?: never;
         /**
          * 학생 변경
-         * @description 빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 감사 로그. 이미 퇴원이면 아무것도 늘지 않음. active = 되살리기(상태만 — 반은 이동으로). 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요
+         * @description 빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 퇴원 시각(초 단위)과 퇴원시킨 사람 저장(퇴원생 목록에 표시), 감사 로그. 이미 퇴원이면 아무것도 바뀌거나 늘지 않음(처음 퇴원 시각·사람 유지). active = 되살리기: 상태와 퇴원 시각·퇴원시킨 사람 비움, 감사 로그(반은 이동으로). 이미 활성이면 아무것도 늘지 않음. 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요
          */
         patch: operations["updateStudent"];
         trace?: never;
@@ -3118,6 +3138,33 @@ export interface components {
             /** @enum {string} */
             role: "student" | "teacher" | "admin" | "superadmin";
         };
+        WithdrawnStudentActor: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        WithdrawnStudentItem: {
+            grade: string | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            school: string | null;
+            /**
+             * Format: date-time
+             * @description 퇴원 시각(초 단위). 감사 기록 없던 옛 퇴원생은 null
+             */
+            withdrawnAt: string | null;
+            /** @description 퇴원시킨 사람(지금 이름). 모르거나 계정이 지워졌으면 null */
+            withdrawnBy: components["schemas"]["WithdrawnStudentActor"] | null;
+        };
+        WithdrawnStudentsResponse: {
+            items: components["schemas"]["WithdrawnStudentItem"][];
+            /**
+             * Format: int64
+             * @description 그 학원 퇴원생 전체 수
+             */
+            total: number;
+        };
         WordAudio: {
             /** @description 같은 도메인 상대 경로 */
             audioUrl: string;
@@ -3938,6 +3985,40 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StudentSearchResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listWithdrawn: {
+        parameters: {
+            query?: {
+                /** @description 쪽 번호(0부터) 0~100000 */
+                page?: number;
+                /** @description 쪽 크기 1~100 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WithdrawnStudentsResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */

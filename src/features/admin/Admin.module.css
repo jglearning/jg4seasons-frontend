@@ -232,6 +232,17 @@
   margin-top: 29.5px;
 }
 
+/* A-02 퇴원생 목록 쪽 이동 — 표 아래 가운데 */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A-02 학생 추가 — 한 줄에 학생 하나(이름·학교·학년·지우기) */
 .studentRow {
   display: grid;
