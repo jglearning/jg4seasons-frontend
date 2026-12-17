@@ -77,6 +77,27 @@ export async function searchStudents(name: string): Promise<StudentSearchItem[]>
 /** 한 번에 오는 최대 수 — 이만큼 오면 더 있을 수 있다 */
 export const STUDENT_SEARCH_LIMIT = 50
 
+export type WithdrawnStudent = Schemas['WithdrawnStudentItem']
+
+export const WITHDRAWN_PAGE_SIZE = 50
+
+/**
+ * 퇴원생 목록(BE #167 ADR 0057) — 관리자만(교사 403), 퇴원 최근 순. page는 0부터, 마지막 쪽을 넘기면 빈 items.
+ * staleTime 0: 쪽을 옮길 때마다 다시 받는다 — 되살리면 뒤 쪽 학생이 앞으로 당겨져 남은 캐시가 어긋난다
+ */
+export function withdrawnQuery(page: number) {
+  return queryOptions({
+    queryKey: ['admin', 'students', 'withdrawn', page],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/admin/students/withdrawn', {
+          params: { query: { page, size: WITHDRAWN_PAGE_SIZE } },
+        }),
+      ),
+    staleTime: 0,
+  })
+}
+
 export function setStudentStatus(id: number, status: StudentStatus) {
   return unwrap(
     api.PATCH('/api/v1/admin/students/{id}', { params: { path: { id } }, body: { status } }),

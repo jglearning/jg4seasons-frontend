@@ -187,6 +187,8 @@ type Student = Schemas['StudentResponse']
 type StudentRow = Student & { classId: number | null }
 
 let students: StudentRow[] = []
+// 퇴원 시각·퇴원시킨 사람(BE #167 ADR 0057). 퇴원생인데 없으면 시각·사람을 모르는 옛 퇴원생(둘 다 null)
+const withdrawals = new Map<number, { at: string; byId: number }>()
 let usedCodes = new Set<string>()
 let codeCursor = 0
 // 반 카드 다시 보기(BE #158 ADR 0054) — 서버는 암호문을 두고 복호화한다. 목은 학생 id → 지금 번호. 없으면 null(다시 볼 수 없음)
@@ -218,6 +220,8 @@ export const STUDENT_MOCK = {
   firstId: 301,
   /** 이미 퇴원한 학생(지금 반 없음) */
   inactiveName: '문하준',
+  /** 퇴원 시각·퇴원시킨 사람을 모르는 옛 퇴원생 */
+  unknownWithdrawnName: '백승호',
   /** 재원이지만 지금 반이 없는 학생(되살린 뒤 반에 넣지 않은 상태) */
   noClassName: '문서아',
   /** 이 이름으로 만들면 서버가 400 VALIDATION(칸 오류)을 낸다 */
@@ -264,6 +268,16 @@ export function resetStudentMock() {
       lastLoginAt: null,
     },
     {
+      id: 332,
+      classId: null,
+      name: STUDENT_MOCK.unknownWithdrawnName,
+      school: null,
+      grade: null,
+      status: 'inactive',
+      codeIssuedAt: null,
+      lastLoginAt: null,
+    },
+    {
       id: 331,
       classId: null,
       name: STUDENT_MOCK.noClassName,
@@ -274,6 +288,8 @@ export function resetStudentMock() {
       lastLoginAt: null,
     },
   )
+  withdrawals.clear()
+  withdrawals.set(330, { at: '2026-12-15T15:30:00Z', byId: ADMIN_MOCK.teacherId })
   syncStudentCounts()
 }
 
@@ -950,10 +966,50 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       if (scope.role === 'teacher' && body.status === 'active' && student.status !== 'active')
         return notFoundStudent(request)
       // 퇴원하면 반 소속을 모두 끝낸다. 되살리기는 상태만(반은 이동으로 — 백엔드 결정 G·L)
-      if (body.status === 'inactive' && student.status === 'active') student.classId = null
+      // 이미 퇴원이면 처음 시각·사람을 그대로 둔다(ADR 0057)
+      if (body.status === 'inactive' && student.status === 'active') {
+        student.classId = null
+        withdrawals.set(student.id, {
+          at: `${new Date().toISOString().slice(0, 19)}Z`,
+          byId: currentUser()?.id ?? 0,
+        })
+      }
+      if (body.status === 'active') withdrawals.delete(student.id)
       if (body.status === 'active' || body.status === 'inactive') student.status = body.status
       syncStudentCounts()
       return HttpResponse.json(studentView(student))
+    }),
+
+    // 퇴원생 목록(BE #167) — 관리자만, 퇴원 최근 순, 같은 시각은 id 역순, 시각 모름은 맨 뒤
+    http.get('*/api/v1/admin/students/withdrawn', async ({ request }) => {
+      await delay()
+      const denied = adminOnly(request)
+      if (denied) return denied
+      const query = new URL(request.url).searchParams
+      const page = Number(query.get('page') ?? 0)
+      const size = Number(query.get('size') ?? 50)
+      const all = students
+        .filter((s) => s.status === 'inactive')
+        .map((s): Schemas['WithdrawnStudentItem'] => {
+          const record = withdrawals.get(s.id)
+          const actor = teachers.find((t) => t.id === record?.byId)
+          return {
+            id: s.id,
+            name: s.name,
+            school: s.school,
+            grade: s.grade,
+            withdrawnAt: record?.at ?? null,
+            withdrawnBy: actor ? { id: actor.id, name: actor.name } : null,
+          }
+        })
+        .sort((a, b) => {
+          if (a.withdrawnAt === b.withdrawnAt) return b.id - a.id
+          return (a.withdrawnAt ?? '') < (b.withdrawnAt ?? '') ? 1 : -1
+        })
+      return HttpResponse.json<Schemas['WithdrawnStudentsResponse']>({
+        total: all.length,
+        items: all.slice(page * size, (page + 1) * size),
+      })
     }),
 
     // 학원 전체 이름 찾기(5.2, 결정 E) — 퇴원 포함, 이름 순, 최대 50명. class = 지금 반, 없으면 null
