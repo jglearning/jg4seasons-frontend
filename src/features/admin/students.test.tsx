@@ -417,6 +417,25 @@ describe('A-02 학생 명단', () => {
     expect(screen.queryByRole('region', { name: '김민준 퇴원' })).not.toBeInTheDocument()
   })
 
+  it.each(['반 이동', '퇴원'])(
+    '%s 취소: 칸이 닫히고 포커스는 칸을 연 버튼으로, 보내는 요청 없음',
+    async (kind) => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await rosterTable()
+
+      const opener = screen.getByRole('button', { name: `이서연 ${kind}` })
+      await user.click(opener)
+      const panel = screen.getByRole('region', { name: `이서연 ${kind}` })
+      expect(panel).toHaveFocus()
+      await user.click(within(panel).getByRole('button', { name: '취소' }))
+
+      expect(screen.queryByRole('region', { name: `이서연 ${kind}` })).not.toBeInTheDocument()
+      expect(opener).toHaveFocus()
+      expect(sent).toEqual([])
+    },
+  )
+
   it('반 이동: 운영 중인 다른 반만 고를 수 있고, 옮기면 이 반 명단에서 빠진다', async () => {
     const user = userEvent.setup()
     renderAt('/admin/classes/12/students')

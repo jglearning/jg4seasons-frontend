@@ -22,6 +22,7 @@ import {
   type PersonalCodeItem,
 } from './studentsApi'
 import { useSubmit } from '../../shared/useSubmit'
+import { usePanelFocus } from './usePanelFocus'
 import styles from './Admin.module.css'
 
 // A-02 학생 명단(03 §5.2): 명단 표, 반 카드 보기·인쇄(재발급 없이 지금 번호, BE #158), 여러 명 개인 코드 재발급
@@ -302,11 +303,12 @@ function ActionPanel({
   const targets = (options.data?.items ?? []).filter((c) => c.id !== klass.id)
   const [toClassId, setToClassId] = useState('')
   const submit = useSubmit(ADMIN_COPY)
-  // 칸은 명단 표 위에 열린다 — 누른 행 버튼에 포커스가 남으면 화면 밖에서 열려 반응이 없어 보였다(#259)
-  const panelRef = useRef<HTMLElement>(null)
-  useEffect(() => {
-    panelRef.current?.focus()
-  }, [])
+  const { panelRef, returnFocus } = usePanelFocus()
+
+  function cancel() {
+    onClose()
+    returnFocus()
+  }
 
   async function confirm() {
     if (kind === 'move') {
@@ -370,7 +372,7 @@ function ActionPanel({
         >
           {submit.pending ? '처리 중' : ACTION_TITLE[kind]}
         </Button>
-        <Button variant="secondary" size="teacher" onClick={onClose}>
+        <Button variant="secondary" size="teacher" onClick={cancel}>
           취소
         </Button>
       </div>
