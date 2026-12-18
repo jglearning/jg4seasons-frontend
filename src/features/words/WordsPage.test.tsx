@@ -565,6 +565,66 @@ describe('S-06 단어 카드', () => {
     expect(playedUrls()).toEqual(['/mock-audio/word-900.wav', '/mock-audio/word-900.wav'])
   })
 
+  describe('뜻을 보고 단어로 돌아오면 발음을 다시 재생한다(#274)', () => {
+    it('누르기: 뜻을 볼 때는 조용하고, 다시 눌러 단어로 돌아올 때 한 번', async () => {
+      const user = userEvent.setup()
+      renderWords()
+      await counter(`1 / ${WORD_MOCK.total}`)
+      expect(playedUrls()).toHaveLength(1)
+
+      await user.click(sheet())
+      expectUp(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(playedUrls()).toHaveLength(1)
+
+      await user.click(sheet())
+      expectDown(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(playedUrls()).toEqual(['/mock-audio/word-900.wav', '/mock-audio/word-900.wav'])
+    })
+
+    it('끌기: 위에 있던 종이를 끌어 내렸을 때만 — 못 넘기고 돌아간 끌기는 조용하다', async () => {
+      browserFrames()
+      sheetHeight()
+      const user = userEvent.setup()
+      renderWords()
+      await counter(`1 / ${WORD_MOCK.total}`)
+
+      // 아래 자리에서 조금 끌다 놓음 — 단어를 계속 보고 있었다
+      drag(50)
+      release()
+      expectDown(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(playedUrls()).toHaveLength(1)
+
+      await user.click(sheet())
+      // 넘김이 끝난 뒤에 끈다 — 넘어가는 중에 잡으면 그때 자리에서 이어 끌어(#153) 놓는 자리가 달라진다
+      await settledUp()
+      expectUp(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      // 위 자리에서 조금 끌다 놓음 — 뜻을 계속 보고 있다
+      drag(-50)
+      release()
+      expectUp(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(playedUrls()).toHaveLength(1)
+      await settledUp()
+
+      // 가운데선을 넘겨 끌어 내림
+      drag(-(SHEET_HEIGHT + 50))
+      release()
+      expectDown(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(playedUrls()).toHaveLength(2)
+    })
+
+    it('음원 없는 단어는 돌아와도 재생하지 않는다', async () => {
+      bareFirstWord()
+      const user = userEvent.setup()
+      renderWords()
+      await counter(`1 / ${WORD_MOCK.total}`)
+
+      await user.click(sheet())
+      await user.click(sheet())
+      expectDown(WORD_MOCK.english(1), WORD_MOCK.korean(1))
+      expect(play).not.toHaveBeenCalled()
+    })
+  })
+
   it('자동 재생이 막히면 "눌러서 듣기"로 들을 수 있다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     play.mockRejectedValueOnce(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }))
