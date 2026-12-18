@@ -367,22 +367,20 @@ export function wordTestHandlers({ problem, readJson, currentUser }: Helpers): A
       const denied = studentOnly(request)
       if (denied) return denied
       const { lessonCode, size } = await readJson(request)
-      if (
-        typeof lessonCode !== 'string' ||
-        (size != null && (typeof size !== 'number' || !Number.isInteger(size)))
-      )
+      // 크기는 필수(BE #171) — 없거나 정수가 아니면 형식 오류
+      if (typeof lessonCode !== 'string' || typeof size !== 'number' || !Number.isInteger(size))
         return problem(request, 400, 'VALIDATION', '요청 형식이 맞지 않아요')
       if (!isOpen(lessonCode)) return locked(request)
-      // 크기(BE #139, 아직 선택): 형식·회차 검사 뒤, 한도보다 먼저. 걸린 요청은 한도에 세지 않는다
-      if (typeof size === 'number' && size <= 0)
+      // 크기 범위(BE #139): 형식·회차 검사 뒤, 한도보다 먼저. 걸린 요청은 한도에 세지 않는다
+      if (size <= 0)
         return problem(request, 400, 'INVALID_IMAGE', '사진이 비어 있어요. 다시 올려 주세요')
-      if (typeof size === 'number' && size > MAX_UPLOAD_BYTES)
+      if (size > MAX_UPLOAD_BYTES)
         return problem(request, 400, 'INVALID_IMAGE', '5MB 이하 사진만 올릴 수 있어요')
       if (uploadCount >= WORD_TEST_MOCK.uploadDailyLimit)
         return problem(request, 429, 'DAILY_LIMIT', '오늘은 사진을 더 올릴 수 없어요')
       uploadCount += 1
       const imageKey = `homework/1/301/${crypto.randomUUID()}.jpg`
-      if (typeof size === 'number') signedSizes.set(imageKey, size)
+      signedSizes.set(imageKey, size)
       return HttpResponse.json<UploadTicket>({
         uploadUrl: new URL(`/mock-upload/${imageKey}`, request.url).href,
         imageKey,
