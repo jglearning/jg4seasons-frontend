@@ -134,6 +134,8 @@ function WordsBody({
           english={word.english}
           posLabel={POS_LABEL[word.pos]}
           korean={word.korean}
+          // 뜻을 보고 단어로 돌아오면 발음을 다시 튼다(음원 없는 단어는 play가 무시)
+          onShowWord={() => audio.play(word.audio?.audioUrl)}
         />
 
         <Button

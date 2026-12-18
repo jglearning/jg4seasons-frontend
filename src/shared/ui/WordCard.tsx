@@ -23,6 +23,11 @@ type WordCardProps = {
   english: string
   posLabel: string
   korean: string
+  /**
+   * 종이가 위(뜻 보임)에서 아래(단어 보임)로 돌아가기로 정해진 순간 한 번 — 누르기·Enter·Space·끌다 놓기.
+   * 넘김이 끝난 뒤가 아니라 그 동작 안에서 부른다(부르는 쪽이 소리를 틀어도 브라우저가 막지 않게)
+   */
+  onShowWord?: () => void
 }
 
 /** 손가락이 이만큼 움직여야 끌기로 본다(그보다 작으면 누르기 — 누르다 조금 밀려도 넘어가게, #128) */
@@ -40,7 +45,7 @@ function reducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
-export function WordCard({ sourceLabel, english, posLabel, korean }: WordCardProps) {
+export function WordCard({ sourceLabel, english, posLabel, korean, onShowWord }: WordCardProps) {
   const meaningId = useId()
   /** 종이가 위로 넘어가 있는가(뜻이 보임) */
   const [up, setUp] = useState(false)
@@ -146,6 +151,8 @@ export function WordCard({ sourceLabel, english, posLabel, korean }: WordCardPro
     dragged.current = true
     if (travel !== null && d.size.half > 0) {
       const toUp = travel >= d.size.half
+      // 위에 있던 종이를 끌어 내렸을 때만 — 아래에서 끌다 돌아간 것은 단어를 계속 보고 있던 것
+      if (up && !toUp) onShowWord?.()
       setUp(toUp)
       startSettle(travel / (d.size.half * 2), toUp ? 1 : 0)
     }
@@ -169,6 +176,7 @@ export function WordCard({ sourceLabel, english, posLabel, korean }: WordCardPro
     setSize(measure(event.currentTarget))
     // 넘어가는 중에 다시 누르면 지금 그려진 자리에서 되돌아간다(#153)
     startSettle(shownT, up ? 0 : 1, TAP_MS)
+    if (up) onShowWord?.()
     setUp((v) => !v)
   }
 
