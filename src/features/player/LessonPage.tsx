@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { BookOpen, ChevronLeft, House, Lock } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronLeft, House, Lock } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../api/errors'
@@ -284,7 +284,15 @@ function LessonBody({
                 <>
                   <span className={styles.positionLabel}>문장</span>
                   <span className={styles.positionValue}>
-                    {at + 1} / {sentenceCount}
+                    <SentencePick
+                      count={sentenceCount}
+                      current={at}
+                      heard={heard}
+                      hasTiming={(i) => timings[i] !== undefined}
+                      onPick={playFrom}
+                      disabled={player.source === null}
+                    />
+                    <span>/ {sentenceCount}</span>
                   </span>
                 </>
               ) : (
@@ -447,6 +455,49 @@ function LessonBody({
  * 머리 줄: 뒤로 + 제목(+ 보조 글) + 이름 + 홈으로. 회차를 받기 전(불러오는 중·못 받음)에도 그린다 —
  * 홈 화면 앱에는 브라우저 뒤로 가기가 없어 나갈 길이 없다(#139). 그때 제목 자리는 회차 코드(이름은 서버 값)
  */
+/**
+ * 문장 고르기: "문장 3 / 9"의 3이 선택 칸 — 누르면 OS 기본 선택 창에서 번호를 골라 그 문장부터 듣는다
+ * (문장 누르기와 같은 seek이라 건너뛴 구간은 비어 있다, TRK-03). 본문은 복습 전에 보이지 않으므로 목록은 번호만,
+ * 들은 문장은 "들음"을 붙인다(표시용 — 판정은 서버). 보이는 큰 숫자 위에 투명한 select를 겹쳐, 닫힌 칸에는
+ * 목록 글자("3번 문장 · 들음") 대신 숫자만 보인다
+ */
+function SentencePick({
+  count,
+  current,
+  heard,
+  hasTiming,
+  onPick,
+  disabled,
+}: {
+  count: number
+  /** 지금 문장(0부터) */
+  current: number
+  heard: boolean[]
+  hasTiming: (index: number) => boolean
+  onPick: (index: number) => void
+  disabled: boolean
+}) {
+  return (
+    <span className={styles.sentencePick} data-disabled={disabled || undefined}>
+      <span aria-hidden>{current + 1}</span>
+      <ChevronDown size={20} strokeWidth={2.4} className={styles.sentencePickChevron} aria-hidden />
+      <select
+        className={styles.sentencePickSelect}
+        aria-label="문장 고르기"
+        value={current}
+        onChange={(event) => onPick(Number(event.target.value))}
+        disabled={disabled}
+      >
+        {Array.from({ length: count }, (_, i) => (
+          <option key={i} value={i} disabled={!hasTiming(i)}>
+            {heard[i] ? `${i + 1}번 문장 · 들음` : `${i + 1}번 문장`}
+          </option>
+        ))}
+      </select>
+    </span>
+  )
+}
+
 function LessonHead({ title, summary, name }: { title: string; summary?: string; name?: string }) {
   const navigate = useNavigate()
   const location = useLocation()

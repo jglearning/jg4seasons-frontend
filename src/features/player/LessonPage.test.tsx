@@ -171,6 +171,12 @@ function openReview() {
   })
 }
 const testCard = player
+/** 문장 고르기 칸(문장 위치의 숫자) */
+const sentencePick = () =>
+  within(player()).getByRole<HTMLSelectElement>('combobox', { name: '문장 고르기' })
+/** 화면의 문장 위치 "n / m" — n은 고르기 칸의 값, "/ m"은 그 옆 글자 */
+const position = () =>
+  `${Number(sentencePick().value) + 1} ${sentencePick().parentElement?.nextElementSibling?.textContent}`
 const nudge = () => screen.queryByRole('status')
 
 describe('S-05 화면', () => {
@@ -198,7 +204,7 @@ describe('S-05 화면', () => {
     expect(screen.queryByRole('button', { name: /^복습하기/ })).not.toBeInTheDocument()
     expect(player()).toHaveTextContent('지문 5 · 1:23')
     expect(player()).toHaveTextContent('책 5번 지문을 펴고 들어요')
-    expect(player()).toHaveTextContent(/문장\s*1 \/ 9/)
+    expect(position()).toBe('1 / 9')
     expect(screen.getByRole('img', { name: '문장 9개' })).toBeInTheDocument() // 재생 전에는 지금 문장 없음
     expect(screen.queryByText(LESSON_MOCK.sentence(5, 1))).not.toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: /^문장 \d+( ·|,)/ })).toHaveLength(0)
@@ -536,7 +542,7 @@ describe('듣기 카드 · 복습 줄(v0.2)', () => {
     expect(within(testCard()).getByRole('button', { name: '앞 문장' })).toBeDisabled()
 
     listen(0, startOf(5, 3) + 1)
-    expect(testCard()).toHaveTextContent(/문장\s*3 \/ 9/)
+    expect(position()).toBe('3 / 9')
     const dots = screen.getByRole('img', { name: '문장 9개 중 3번째' })
     // 서버 heardRanges가 1~3을 덮고 지금 문장이 3 — 1·2는 들음, 3은 지금, 나머지는 남음
     expect([...dots.children].map((d) => d.getAttribute('data-state'))).toEqual([
@@ -560,6 +566,39 @@ describe('듣기 카드 · 복습 줄(v0.2)', () => {
 
     await user.click(within(testCard()).getByRole('button', { name: '앞 문장' }))
     expect(audio().currentTime).toBe(startOf(5, 2))
+  })
+
+  it('문장 번호를 고르면 그 문장부터 재생 — 건너뛴 문장은 "들음"이 아니다', async () => {
+    const user = userEvent.setup()
+    renderLesson()
+    await heading()
+
+    listen(0, startOf(5, 3) + 1)
+    // 목록은 번호만(본문은 복습 전에 보이지 않는다), 들은 문장에만 "들음"
+    expect(within(sentencePick()).getAllByRole('option')).toHaveLength(9)
+    expect(within(sentencePick()).getByRole('option', { name: '1번 문장 · 들음' })).toBeVisible()
+    expect(within(sentencePick()).getByRole('option', { name: '4번 문장' })).toBeVisible()
+    audio().paused = true
+    fire(audio(), 'pause')
+    play.mockClear()
+
+    await user.selectOptions(sentencePick(), '6번 문장')
+    expect(audio().currentTime).toBe(startOf(5, 6))
+    expect(play).toHaveBeenCalledTimes(1)
+
+    fire(audio(), 'seeking')
+    listen(startOf(5, 6), startOf(5, 6) + 1)
+    expect(position()).toBe('6 / 9')
+    const dots = screen.getByRole('img', { name: '문장 9개 중 6번째' })
+    expect([...dots.children].slice(3).map((d) => d.getAttribute('data-state'))).toEqual([
+      'rest',
+      'rest',
+      'current',
+      'rest',
+      'rest',
+      'rest',
+    ])
+    expect(within(sentencePick()).getByRole('option', { name: '5번 문장' })).toBeVisible()
   })
 
   it('복습이 열리면(서버 6 / 6) 복습 버튼으로 본문을 펼치고 닫는다', async () => {
@@ -619,7 +658,7 @@ describe('따라 읽기(ADR-26 — 문장 시각은 서버 timings)', () => {
     expect(audio().currentTime).toBe(startOf(5, 4))
     expect(play).toHaveBeenCalledTimes(1)
     expect(sentence(4)).toHaveAttribute('aria-current', 'true')
-    expect(player()).toHaveTextContent(/문장\s*4 \/ 9/)
+    expect(position()).toBe('4 / 9')
   })
 
   it('"처음부터 듣기"는 0초에서 재생', async () => {
@@ -1444,6 +1483,7 @@ describe('BE #18 계약 — 레벨 색, 문장 시각 없음', () => {
     listen(0, 20)
     expect(testCard()).toHaveTextContent(/전체\s*1:23/)
     expect(screen.queryByRole('img', { name: /^문장/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '문장 고르기' })).not.toBeInTheDocument()
     expect(within(testCard()).getByRole('button', { name: '이 문장 다시' })).toBeDisabled()
     expect(within(testCard()).getByRole('button', { name: '앞 문장' })).toBeDisabled()
 

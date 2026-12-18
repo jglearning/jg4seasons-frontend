@@ -147,10 +147,71 @@
 }
 
 .positionValue {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font-size: 36px;
   line-height: 1;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+/* 문장 고르기 칸: 큰 숫자 + 펼침 표시, 그 위에 투명한 select(높이 48 이상) */
+.sentencePick {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 64px;
+  min-height: 48px;
+  /* 칸이 숫자 줄(36)보다 높은 만큼 위아래로 넘겨, 카드 높이는 그대로 */
+  margin-block: -6px;
+  padding: 0 10px 0 14px;
+  border: var(--border-control) solid var(--line-strong);
+  border-radius: var(--radius-button-student);
+  background: var(--white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.sentencePick:has(.sentencePickSelect:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.sentencePick[data-disabled] {
+  background: var(--line);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.sentencePickChevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.sentencePickSelect {
+  position: absolute;
+  /* 테두리까지 덮는다 — 누르는 곳이 칸 전체(높이 48 이상) */
+  top: calc(-1 * var(--border-control));
+  left: calc(-1 * var(--border-control));
+  width: calc(100% + 2 * var(--border-control));
+  height: calc(100% + 2 * var(--border-control));
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  appearance: none;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.sentencePickSelect:focus-visible {
+  outline: none;
+}
+
+.sentencePickSelect:disabled {
+  cursor: not-allowed;
 }
 
 .center > :last-child {
