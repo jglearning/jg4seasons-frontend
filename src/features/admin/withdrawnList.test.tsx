@@ -189,7 +189,8 @@ describe('A-02 퇴원생 목록 쪽 이동', () => {
 
     const place = await restoreFromList(user, '학생51')
     expect(await screen.findByText('학생50')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '퇴원생 50명' })).toBeInTheDocument()
+    // 앞 쪽은 캐시에 있던 것이 먼저 보인다(그때 제목은 아직 51명) — 전체 수는 앞 쪽을 다시 받은 뒤라 기다린다(#268)
+    expect(await screen.findByRole('heading', { name: '퇴원생 50명' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '퇴원생 목록 쪽 이동' })).not.toBeInTheDocument()
     expect(place).toBeInTheDocument()
     expect(place).toHaveFocus()
