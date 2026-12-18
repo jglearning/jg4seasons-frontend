@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, House, Play, Volume2 } from 'lucide-react'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import { ChevronDown, ChevronLeft, House, Play, Volume2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { onlySpellings, sameSpelling } from '../../shared/wordsPath'
@@ -8,6 +8,7 @@ import { ProgressBar } from '../../shared/ui/ProgressBar'
 import { StudentLayout } from '../../shared/ui/StudentLayout'
 import { WordCard } from '../../shared/ui/WordCard'
 import { lessonLevelCode } from '../../shared/lessonLabel'
+import { homeQuery, lessonsQuery } from '../../shared/studentApi'
 import { POS_LABEL, SOURCE_LABEL } from './study'
 import { useStudySaver } from './useStudySaver'
 import { useWordAudio } from './useWordAudio'
@@ -52,9 +53,11 @@ export function WordsPage() {
   const picked =
     only === undefined ? [] : all.filter((w) => only.some((s) => sameSpelling(s, w.english)))
   const filtered = picked.length > 0
+  // key에 회차 — 회차를 바꾸면(회차 고르기) 화면을 새로 띄운다. 내려가는 화면의 useStudySaver가 이전 회차로
+  // 저장하고, 새 회차는 카드 1번·기록 0부터(단어가 캐시에 있어도 이전 회차의 본 카드 수·위치가 넘어오지 않게)
   return (
     <WordsBody
-      key={filtered ? 'only' : 'all'}
+      key={`${code}:${filtered ? 'only' : 'all'}`}
       code={code}
       items={filtered ? picked : all}
       filtered={filtered}
@@ -204,7 +207,61 @@ function WordsHead({
           <House size={24} strokeWidth={2} aria-hidden />
         </Link>
       </header>
+      <LessonPicker code={code} />
       {bar}
+    </div>
+  )
+}
+
+// 회차 고르기: 하단 탭·홈 카드는 서버가 정한 "오늘 회차" 단어로 들어오는데, 시험 범위가 지난 회차일 수 있어
+// 이 화면에서만 다른 회차를 고른다. 고른 회차는 주소에만 있고(서버에 저장하지 않음) 거르기(?only=)는 떼고 간다.
+// 고를 수 있는 회차는 2.2 회차 목록에서 서버 state가 locked가 아닌 것 — 날짜로 열림을 판단하지 않는다.
+// "오늘"은 홈의 words.lessonCode(하단 탭이 여는 회차). 목록을 못 받았거나 받는 중, 지금 회차가 목록에 없거나
+// 고를 회차가 하나뿐이면 그리지 않는다 — 단어 카드는 그대로 동작
+function LessonPicker({ code }: { code: string }) {
+  const navigate = useNavigate()
+  const home = useQuery(homeQuery)
+  const classId = home.data?.class.id
+  const lessons = useQuery(
+    classId === undefined
+      ? { queryKey: ['student', 'lessons', 'none'], queryFn: skipToken }
+      : lessonsQuery(classId),
+  )
+  if (home.data === undefined || lessons.data === undefined) return null
+
+  const todayCode = home.data.words?.lessonCode
+  const groups = lessons.data.groups
+    .map((group) => ({
+      module: group.module,
+      label: group.label,
+      lessons: group.lessons.filter((lesson) => lesson.state !== 'locked'),
+    }))
+    .filter((group) => group.lessons.length > 0)
+  const open = groups.flatMap((group) => group.lessons)
+  if (open.length < 2 || !open.some((lesson) => lesson.code === code)) return null
+
+  return (
+    <div className={styles.picker}>
+      <label htmlFor="words-lesson" className={styles.srOnly}>
+        회차 고르기
+      </label>
+      <select
+        id="words-lesson"
+        className={styles.pickerSelect}
+        value={code}
+        onChange={(event) => navigate(`/lessons/${event.target.value}/words`)}
+      >
+        {groups.map((group) => (
+          <optgroup key={group.module} label={group.label}>
+            {group.lessons.map((lesson) => (
+              <option key={lesson.code} value={lesson.code}>
+                {lesson.code === todayCode ? `${lesson.title} · 오늘` : lesson.title}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <ChevronDown size={20} strokeWidth={2} className={styles.pickerChevron} aria-hidden />
     </div>
   )
 }

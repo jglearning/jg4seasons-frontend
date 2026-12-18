@@ -862,4 +862,144 @@ describe('S-06 단어 카드', () => {
       expect(screen.getByRole('link', { name: '회차 목록으로' })).toBeInTheDocument()
     })
   })
+
+  // 하단 탭은 서버가 정한 "오늘 회차" 단어로 들어온다. 시험 범위가 지난 회차일 때 이 화면에서 회차를 고른다.
+  // 목 회차 목록: Day 1·2 완료, 3·4 밀림, 5 오늘(홈 words.lessonCode), 6~ 잠김
+  describe('회차 고르기', () => {
+    const picker = () => screen.findByRole('combobox', { name: '회차 고르기' })
+    const next = () => screen.getByRole('button', { name: '다음' })
+    /** 단어를 받은 회차 code(요청 순서) */
+    let wordGets: string[]
+    /** 저장 요청: [경로의 회차 code, 본문] */
+    let puts: Array<[string, unknown]>
+
+    beforeEach(() => {
+      wordGets = []
+      puts = []
+      server.events.on('request:start', async ({ request }) => {
+        const match = /\/lessons\/([^/]+)\/(words|word-study)$/.exec(new URL(request.url).pathname)
+        if (match === null) return
+        if (match[2] === 'words') wordGets.push(match[1])
+        else puts.push([match[1], JSON.parse(await request.clone().text())])
+      })
+    })
+
+    it('고르지 않으면 주소의 회차 그대로 — 열린 회차만 묶음별로, 오늘 회차에 "오늘", 잠긴 회차는 없다', async () => {
+      renderWords('L2-B1-03')
+
+      const select = await picker()
+      expect(select).toHaveValue('L2-B1-03')
+      expect(within(select).getAllByRole('option')).toHaveLength(5)
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual([
+        'Reading Day 1',
+        'Reading Day 2',
+        'Reading Day 3',
+        'Reading Day 4',
+        'Reading Day 5 · 오늘',
+      ])
+      expect(within(select).getAllByRole('group')).toHaveLength(1)
+      expect(within(select).getByRole('group', { name: '겨울 1' })).toBeInTheDocument()
+      await counter(`1 / ${WORD_MOCK.total}`)
+      expect(wordGets).toEqual(['L2-B1-03'])
+    })
+
+    it('다른 회차를 고르면 그 회차 주소로 가서 그 회차 단어를 받는다 — 거르기(?only=)는 뗀다', async () => {
+      const user = userEvent.setup()
+      const { router } = renderRoutes(routes, {
+        initialEntries: [
+          `/lessons/L2-B1-05/words?${new URLSearchParams({ only: buildWords().items[2].english })}`,
+        ],
+      })
+      await counter('1 / 1')
+
+      await user.selectOptions(await picker(), 'L2-B1-01')
+
+      await counter(`1 / ${WORD_MOCK.total}`)
+      expect(router.state.location.pathname).toBe('/lessons/L2-B1-01/words')
+      expect(router.state.location.search).toBe('')
+      expect(screen.getByText(`L2-B1-01 · 단어 ${WORD_MOCK.total}개`)).toBeInTheDocument()
+      expect(await picker()).toHaveValue('L2-B1-01')
+      expect(wordGets).toEqual(['L2-B1-05', 'L2-B1-01'])
+    })
+
+    it('회차를 바꾸면 본 카드 수는 이전 회차로 저장되고, 새 회차는 1번 카드·0부터 — 단어가 캐시에 있어도', async () => {
+      const user = userEvent.setup()
+      const { unmount } = renderWords('L2-B1-05')
+      await counter(`1 / ${WORD_MOCK.total}`)
+      await user.click(next())
+      await user.click(next())
+
+      // 5회차에서 3장 → 1회차로: 5회차로 3
+      await user.selectOptions(await picker(), 'L2-B1-01')
+      await counter(`1 / ${WORD_MOCK.total}`)
+      await vi.waitFor(() => expect(puts).toEqual([['L2-B1-05', { cardsViewed: 3 }]]))
+
+      // 1회차에서 4장 → 다시 5회차(단어가 캐시에 있다): 1회차로 4, 5회차 화면은 1번 카드부터
+      await user.click(next())
+      await user.click(next())
+      await user.click(next())
+      await user.selectOptions(await picker(), 'L2-B1-05')
+      expect(screen.getByText(`1 / ${WORD_MOCK.total}`)).toBeInTheDocument()
+      await vi.waitFor(() => expect(puts).toHaveLength(2))
+      expect(puts[1]).toEqual(['L2-B1-01', { cardsViewed: 4 }])
+
+      // 5회차에서 2장 보고 떠남: 5회차로 2(1회차의 4가 넘어오지 않는다)
+      await user.click(next())
+      unmount()
+      await vi.waitFor(() => expect(puts).toHaveLength(3))
+      expect(puts[2]).toEqual(['L2-B1-05', { cardsViewed: 2 }])
+      expect(wordGets).toEqual(['L2-B1-05', 'L2-B1-01'])
+    })
+
+    it('회차 목록을 못 받으면 고르기만 없고 단어 카드는 그대로', async () => {
+      let asked = false
+      server.use(
+        http.get('*/api/v1/student/classes/:classId/lessons', () => {
+          asked = true
+          return HttpResponse.json(
+            { status: 403, code: 'FORBIDDEN', title: '이 반을 볼 수 없어요', requestId: 'req-1' },
+            { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+          )
+        }),
+      )
+      const user = userEvent.setup()
+      renderWords()
+      await counter(`1 / ${WORD_MOCK.total}`)
+      await vi.waitFor(() => expect(asked).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(screen.getByText(`L2-B1-05 · 단어 ${WORD_MOCK.total}개`)).toBeInTheDocument()
+      await user.click(next())
+      expect(screen.getByText(`2 / ${WORD_MOCK.total}`)).toBeInTheDocument()
+    })
+
+    it('회차 목록을 받는 중에도 고르기만 없고 단어 카드는 그대로', async () => {
+      server.use(http.get('*/api/v1/student/classes/:classId/lessons', () => hold()))
+      const user = userEvent.setup()
+      renderWords()
+      await counter(`1 / ${WORD_MOCK.total}`)
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      await user.click(next())
+      expect(screen.getByText(`2 / ${WORD_MOCK.total}`)).toBeInTheDocument()
+    })
+
+    it('지금 회차가 고를 수 있는 목록에 없으면(잠긴 회차 주소) 고르기를 그리지 않는다', async () => {
+      let asked = false
+      server.events.on('response:mocked', ({ request }) => {
+        if (new URL(request.url).pathname.endsWith('/classes/12/lessons')) asked = true
+      })
+      renderWords('L2-B1-06')
+
+      await screen.findByRole('status')
+      await vi.waitFor(() => expect(asked).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    })
+  })
 })
