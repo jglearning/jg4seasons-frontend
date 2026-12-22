@@ -110,16 +110,19 @@ export function initialChoice(
 
 /**
  * 화면에서 먼저 막는 빈 칸(나머지 규칙은 서버 검사). 교사는 선택(A-01과 같음).
- * 시작 회차는 1 이상 정수가 아니면 막는다 — 상한(권의 회차 수)은 서버 검사
+ * 시작 회차는 1 이상 정수가 아니면 막는다. 그 권의 회차 번호 목록(BE #178)을 받았으면 목록에 없는 번호도 막고,
+ * 못 받았으면 상한(권의 회차 수)은 서버 검사
  */
-export function missingFields(choice: ClassChoice): string[] {
+export function missingFields(choice: ClassChoice, lessonNumbers?: readonly number[]): string[] {
   if (choice.mode === 'existing') return choice.existingId === null ? ['반'] : []
   const d = choice.draft
   const missing: string[] = []
   if (d.name.trim() === '') missing.push('반 이름')
   if (d.bookCode === '') missing.push('권')
   if (d.startDate === '') missing.push('개강일')
-  if (parseStartLesson(d.startLesson) === undefined) missing.push('시작 회차')
+  const startLesson = parseStartLesson(d.startLesson)
+  if (startLesson === undefined || lessonNumbers?.includes(startLesson) === false)
+    missing.push('시작 회차')
   if (d.weekdays.length === 0) missing.push('요일')
   return missing
 }

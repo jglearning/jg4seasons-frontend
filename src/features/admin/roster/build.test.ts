@@ -133,6 +133,14 @@ describe('missingFields — 화면에서 먼저 막는 빈 칸', () => {
     ).toEqual([])
   })
 
+  it('새 반: 그 권의 회차 번호 목록을 받았으면 목록에 없는 시작 회차도 막음(BE #178)', () => {
+    const numbers = Array.from({ length: 24 }, (_, i) => i + 1)
+    expect(missingFields(newChoice({ startLesson: '24' }), numbers)).toEqual([])
+    expect(missingFields(newChoice({ startLesson: '25' }), numbers)).toEqual(['시작 회차'])
+    // 목록을 못 받았으면 상한은 서버 검사
+    expect(missingFields(newChoice({ startLesson: '25' }))).toEqual([])
+  })
+
   it('안내 글의 조사는 마지막 이름의 받침에 맞춤', () => {
     expect(missingText(['권', '개강일', '요일'])).toBe('권 · 개강일 · 요일을 정해 주세요')
     expect(missingText(['권', '시작 회차'])).toBe('권 · 시작 회차를 정해 주세요')

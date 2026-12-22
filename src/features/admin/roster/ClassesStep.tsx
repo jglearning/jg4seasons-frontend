@@ -1,3 +1,4 @@
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { BOOK_OPTIONS } from '../../../shared/books'
@@ -6,8 +7,9 @@ import { CheckboxGroup, type CheckboxOption } from '../../../shared/ui/CheckboxG
 import { RadioGroup } from '../../../shared/ui/RadioGroup'
 import { SelectField } from '../../../shared/ui/SelectField'
 import { TextField } from '../../../shared/ui/TextField'
-import type { AdminClass } from '../adminApi'
+import { bookLessonsQuery, type AdminClass } from '../adminApi'
 import { hasSupplementLessons, WEEKDAY_OPTIONS } from '../format'
+import { StartLessonField } from '../StartLessonField'
 import {
   groupTitle,
   initialChoice,
@@ -64,7 +66,16 @@ export function ClassesStep({
     return at < 0 ? null : { id: `${baseId}-${at}-title`, seq: 0 }
   })
   const limits = limitProblems(groups)
-  const missing = groups.map((g) => missingFields(choiceOf(g)))
+  // 새 반들이 고른 권의 회차 목록 — 권마다 한 번(같은 쿼리를 카드의 시작 회차 칸도 쓴다).
+  // 받은 권은 시작 회차가 그 목록에 있어야 하고, 못 받은 권은 1 이상 정수면 된다(상한은 ④ 서버 검사)
+  const books = [...new Set(groups.map((g) => choiceOf(g).draft.bookCode))].filter((c) => c !== '')
+  const bookLessons = useQueries({ queries: books.map((code) => bookLessonsQuery(code)) })
+  const lessonNumbers = (bookCode: string) =>
+    bookLessons[books.indexOf(bookCode)]?.data?.items.map((l) => l.number)
+  const missing = groups.map((g) => {
+    const choice = choiceOf(g)
+    return missingFields(choice, lessonNumbers(choice.draft.bookCode))
+  })
   const newCount = groups.filter((g) => choiceOf(g).mode === 'new').length
   const studentCount = groups.reduce((sum, g) => sum + g.students.length, 0)
 
@@ -166,7 +177,9 @@ function ClassCard({
   const invalid = (field: string) => (missing.includes(field) ? true : undefined)
   const picked = activeClasses.find((c) => c.id === choice.existingId)
   const missingId = `${id}-missing`
-  const supplement = hasSupplementLessons(choice.draft.bookCode)
+  // 시작 회차를 숫자로 적게 된 때(회차 목록을 못 받음)만 보충 회차 안내 — 같은 쿼리를 칸(StartLessonField)도 쓴다
+  const lessons = useQuery(bookLessonsQuery(choice.draft.bookCode))
+  const supplement = lessons.isError && hasSupplementLessons(choice.draft.bookCode)
 
   return (
     <section
@@ -254,7 +267,8 @@ function ClassCard({
             label="권"
             options={[{ value: '', label: '고르기' }, ...BOOK_OPTIONS]}
             value={choice.draft.bookCode}
-            onChange={(e) => draft({ bookCode: e.target.value })}
+            // 회차는 권마다 다르다 — 권을 바꾸면 첫 회차로(A-01과 같음)
+            onChange={(e) => draft({ bookCode: e.target.value, startLesson: '1' })}
             aria-invalid={invalid('권')}
             aria-describedby={missing.length > 0 ? missingId : undefined}
           />
@@ -268,16 +282,13 @@ function ClassCard({
             aria-invalid={invalid('개강일')}
             aria-describedby={missing.length > 0 ? missingId : undefined}
           />
-          {/* 진도표 순서 번호(BE #173). 상한은 권마다 달라 ④ 서버 검사가 짚는다.
-              숫자 칸(type=number)은 휠·화살표로 값이 바뀌어 글자 칸으로 받는다(A-01과 같음) */}
-          <TextField
+          {/* 진도표 순서 번호(BE #173) — 권의 회차 목록에서 고른다(BE #178, A-01과 같은 칸).
+              목록을 못 받으면 숫자로 적고 상한은 ④ 서버 검사가 짚는다 */}
+          <StartLessonField
             id={`${id}-startLesson`}
-            size="teacher"
-            inputMode="numeric"
-            autoComplete="off"
-            label="시작 회차"
+            bookCode={choice.draft.bookCode}
             value={choice.draft.startLesson}
-            onChange={(e) => draft({ startLesson: e.target.value })}
+            onChange={(startLesson) => draft({ startLesson })}
             aria-invalid={invalid('시작 회차')}
             aria-describedby={
               [missing.length > 0 && missingId, supplement && `${id}-startLesson-note`]
@@ -287,8 +298,8 @@ function ClassCard({
           />
           {supplement && (
             <p id={`${id}-startLesson-note`} className={styles.gridNote}>
-              이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다릅니다. 시작 회차는 보충 회차도 세어
-              진도표 순서로 입력합니다
+              회차 목록을 불러오지 못해 번호로 입력합니다. 이 권은 보충 회차가 끼어 있어 교재의 Day
+              번호와 다릅니다. 시작 회차는 보충 회차도 세어 진도표 순서로 입력합니다
             </p>
           )}
           <div id={`${id}-weekdays`} className={styles.weekdays}>

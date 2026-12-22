@@ -62,8 +62,16 @@ export function koreaShortDateTime(iso: string): string {
 }
 
 /**
- * 시작 회차 입력 글자 → 숫자(BE #173). 1 이상 정수만, 아니면 undefined.
- * 상한(권의 회차 수)은 권마다 달라 서버가 본다
+ * 시작 회차 항목 "8 · Reading Day 7"(BE #178) — 진도표 순서 번호와 서버 제목을 같이.
+ * 번호는 요청에 넣는 값이자 서버 오류 문구("1~28 사이")의 숫자, 제목은 교재에서 부르는 이름
+ */
+export function startLessonLabel(lesson: { number: number; title: string }): string {
+  return `${lesson.number} · ${lesson.title}`
+}
+
+/**
+ * 시작 회차 글자 → 숫자(BE #173). 1 이상 정수만, 아니면 undefined.
+ * 회차 고르기의 값도 같은 글자라 같이 쓴다. 상한(권의 회차 수)은 고르기 목록이나 서버가 본다
  */
 export function parseStartLesson(text: string): number | undefined {
   return /^0*[1-9]\d{0,3}$/.test(text.trim()) ? Number(text.trim()) : undefined
@@ -71,7 +79,7 @@ export function parseStartLesson(text: string): number | undefined {
 
 /**
  * 보충 회차가 끼어 진도표 순서 번호가 교재의 Day 번호와 다른 권 — 지금은 블랙(K)뿐(BE ADR-27).
- * 시작 회차 칸의 안내에만 쓴다(판정 아님). 권의 회차 목록 API가 생기면 번호 대신 회차를 고르게 바꾸고 지운다
+ * 권의 회차 목록을 못 받아 시작 회차를 숫자로 적을 때의 안내에만 쓴다(판정 아님, BE #178)
  */
 export function hasSupplementLessons(bookCode: string): boolean {
   return bookCode.startsWith('K-')

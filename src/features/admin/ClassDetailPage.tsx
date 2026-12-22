@@ -8,6 +8,7 @@ import { SelectField } from '../../shared/ui/SelectField'
 import { TextField } from '../../shared/ui/TextField'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import {
+  bookLessonsQuery,
   classQuery,
   regenerateAccessCode,
   teacherOptionsQuery,
@@ -18,7 +19,13 @@ import {
 } from './adminApi'
 import { ADMIN_COPY } from './adminCopy'
 import { bookLabel } from '../../shared/books'
-import { CLASS_STATUS_OPTIONS, classStatusLabel, koreaDateTime, weekdaysText } from './format'
+import {
+  CLASS_STATUS_OPTIONS,
+  classStatusLabel,
+  koreaDateTime,
+  startLessonLabel,
+  weekdaysText,
+} from './format'
 import { useSubmit } from '../../shared/useSubmit'
 import { useManager } from './useManager'
 import styles from './Admin.module.css'
@@ -66,14 +73,25 @@ function ClassBody({ data }: { data: AdminClass }) {
         <dd>{data.startDate}</dd>
         <dt>수업 요일</dt>
         <dd>{weekdaysText(data.weekdays)}</dd>
-        {/* 진도표 순서 번호(BE #173) — 보충 회차가 있는 권은 교재 번호와 달라 "Day n"으로 쓰지 않는다 */}
         <dt>시작 회차</dt>
-        <dd>{data.startLessonNumber}번째 회차부터</dd>
+        <dd>
+          <StartLesson bookCode={data.bookCode} number={data.startLessonNumber} />
+        </dd>
       </dl>
       <AccessCode data={data} />
       <ClassForm data={data} />
     </>
   )
+}
+
+/**
+ * 시작 회차 "8 · Reading Day 7부터" — 반 만들기의 고르기 항목과 같은 글자(BE #178).
+ * 진도표 순서 번호는 보충 회차가 있는 권에서 교재 번호와 달라, 회차 목록을 받기 전·못 받았을 때는 "8번째 회차부터"
+ */
+function StartLesson({ bookCode, number }: { bookCode: string; number: number }) {
+  const lessons = useQuery(bookLessonsQuery(bookCode))
+  const lesson = lessons.data?.items.find((l) => l.number === number)
+  return lesson ? `${startLessonLabel(lesson)}부터` : `${number}번째 회차부터`
 }
 
 /** 가입 코드 보기·재발급 — 확인창 대신 화면 안에서 한 번 더 누른다 */

@@ -9,13 +9,15 @@ import { createClass, teacherOptionsQuery } from './adminApi'
 import { useManager } from './useManager'
 import { BOOK_OPTIONS } from '../../shared/books'
 import { hasSupplementLessons, parseStartLesson, WEEKDAY_OPTIONS } from './format'
+import { StartLessonField } from './StartLessonField'
 import { useSubmit } from '../../shared/useSubmit'
 import { ADMIN_COPY } from './adminCopy'
 import styles from './Admin.module.css'
 
 // A-01 반 만들기(ADM-01, POST /admin/classes). 서버가 시작 회차부터 권 끝까지의 진도표와 가입 코드를 만든다.
 // 권·개강일·요일·시작 회차는 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다.
-// 시작 회차(BE #173)는 진도표 순서 번호 — 화면은 1 이상 정수만 보고, 상한(권의 회차 수)은 서버 400 문구를 칸 아래에.
+// 시작 회차(BE #173)는 진도표 순서 번호 — 권의 회차 목록(BE #178)에서 고른다(StartLessonField).
+// 목록을 못 받으면 숫자로 적고 화면은 1 이상 정수만 본다. 서버 400 문구는 어느 쪽이든 칸 아래에.
 // 교사가 만들면 서버가 자기를 담당으로 넣는다(BE #165) — 자기는 고르기 목록에서 빼고 고정 줄로 보인다
 const FIELDS = ['name', 'bookCode', 'startDate', 'startLessonNumber', 'weekdays', 'teacherIds']
 
@@ -94,7 +96,12 @@ export function ClassNewPage() {
           label="권"
           options={[{ value: '', label: '고르기' }, ...BOOK_OPTIONS]}
           value={bookCode}
-          onChange={(e) => setBookCode(e.target.value)}
+          onChange={(e) => {
+            setBookCode(e.target.value)
+            // 회차는 권마다 다르다 — 권을 바꾸면 첫 회차로
+            setStartLesson('1')
+            setStartLessonInvalid(false)
+          }}
           required
           error={submit.fieldError('bookCode')}
         />
@@ -108,24 +115,19 @@ export function ClassNewPage() {
           required
           error={submit.fieldError('startDate')}
         />
-        <TextField
-          ref={startLessonRef}
-          size="teacher"
-          // 숫자 칸(type=number)은 휠·화살표로 값이 바뀐다 — 만든 뒤 못 바꾸는 값이라 글자 칸으로 받는다
-          inputMode="numeric"
-          autoComplete="off"
-          label="시작 회차"
-          hint={
+        <StartLessonField
+          inputRef={startLessonRef}
+          bookCode={bookCode}
+          textHint={
             hasSupplementLessons(bookCode)
-              ? '이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다름. 보충 회차도 세어 진도표 순서로 입력'
-              : '교재 중간부터 시작하는 반만 변경'
+              ? '회차 목록을 불러오지 못해 번호로 입력. 이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다름 — 보충 회차도 세어 진도표 순서로'
+              : '회차 목록을 불러오지 못해 번호로 입력. 교재 중간부터 시작하는 반만 변경'
           }
           value={startLesson}
-          onChange={(e) => {
-            setStartLesson(e.target.value)
+          onChange={(value) => {
+            setStartLesson(value)
             setStartLessonInvalid(false)
           }}
-          required
           error={
             startLessonInvalid
               ? '시작 회차는 1 이상의 숫자'

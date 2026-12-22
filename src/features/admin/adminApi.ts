@@ -57,6 +57,24 @@ export const teacherOptionsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/api/v1/admin/teachers/options')),
 })
 
+// ── 권의 회차 목록(BE #178) — 시작 회차 고르기. 교사·관리자 모두, 사용권과 무관 ──
+// 키를 ['admin'] 밖에 둔다 — 반을 만들면 ['admin']을 통째로 무효화하는데 콘텐츠는 다시 받을 이유가 없다.
+// 화면에 머무는 동안 다시 받지 않는다(staleTime 없음 = 끝없이 신선)
+
+export function bookLessonsQuery(bookCode: string) {
+  return queryOptions({
+    queryKey: ['content', 'books', bookCode, 'lessons'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/content/books/{bookCode}/lessons', { params: { path: { bookCode } } }),
+      ),
+    staleTime: Infinity,
+    enabled: bookCode !== '',
+  })
+}
+
+export type BookLesson = Schemas['BookLessonItem']
+
 // ── 교재 사용권(7.5, BE #48) — 보기만. 바꾸기는 운영자(O-03) ──
 
 export const licensesQuery = queryOptions({

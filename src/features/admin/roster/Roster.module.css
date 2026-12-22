@@ -327,7 +327,8 @@ th[data-skip] .colSelect {
 
 .newGrid {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) 160px 110px;
+  /* 마지막 칸(시작 회차 고르기)은 "28 · Reading Day 24"가 잘리지 않는 폭 */
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) 160px 200px;
   gap: var(--space-3) var(--space-4);
   align-items: start;
 }
