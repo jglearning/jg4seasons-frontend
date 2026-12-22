@@ -141,6 +141,12 @@ function rowsOf(c: MockClass): Row[] {
 const lessonCode = (c: MockClass, number: number) =>
   `${c.bookCode}-${String(number).padStart(2, '0')}`
 
+/** 교재 묶음(BE #179) — 회차 번호로 정해지고 seq와 무관(휴강 후 밀기로 행이 밀려도 그대로) */
+const lessonGroup = (c: MockClass, number: number) => {
+  const module = Math.ceil(number / GROUP)
+  return { module, groupLabel: `${c.season} ${module}` }
+}
+
 function rowStatus(row: Row): Schemas['SessionItem']['status'] {
   if (row.cancelled) return 'cancelled'
   return row.date < TEACHER_MOCK.today ? 'done' : 'scheduled'
@@ -153,7 +159,12 @@ function sessionsOf(c: MockClass): Session[] {
   const current = opened.at(-1)
   return live.map((r) => ({
     seq: r.seq,
-    lesson: { code: lessonCode(c, r.number), number: r.number, title: `Reading Day ${r.number}` },
+    lesson: {
+      code: lessonCode(c, r.number),
+      number: r.number,
+      title: `Reading Day ${r.number}`,
+      ...lessonGroup(c, r.number),
+    },
     scheduledDate: r.date,
     status: rowStatus(r) as Session['status'],
     isCurrent: r === current,
@@ -179,7 +190,11 @@ function rangeOf(sessions: Session[], url: URL): [number, number] | undefined {
 function sessionItems(c: MockClass): Schemas['SessionItem'][] {
   return rowsOf(c).map((r) => ({
     seq: r.seq,
-    lesson: { code: lessonCode(c, r.number), title: `Reading Day ${r.number}` },
+    lesson: {
+      code: lessonCode(c, r.number),
+      title: `Reading Day ${r.number}`,
+      ...lessonGroup(c, r.number),
+    },
     scheduledDate: r.date,
     status: rowStatus(r),
     note: r.note,
@@ -328,7 +343,12 @@ function classItem(c: MockClass): Schemas['TeacherClassItem'] {
         ? null
         : {
             seq: current.seq,
-            lesson: { code: current.lesson.code, title: current.lesson.title },
+            lesson: {
+              code: current.lesson.code,
+              title: current.lesson.title,
+              module: current.lesson.module,
+              groupLabel: current.lesson.groupLabel,
+            },
             scheduledDate: current.scheduledDate,
             completed: count('completed'),
             inProgress: count('in_progress'),

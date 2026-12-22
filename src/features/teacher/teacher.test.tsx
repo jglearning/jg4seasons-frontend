@@ -490,7 +490,13 @@ describe('T-03 청취 현황 매트릭스', () => {
           sessions: [
             {
               seq: 9,
-              lesson: { code: 'L2-B1-09', number: 9, title: 'Reading Day 9' },
+              lesson: {
+                code: 'L2-B1-09',
+                number: 9,
+                title: 'Reading Day 9',
+                module: 2,
+                groupLabel: '겨울 2',
+              },
               scheduledDate: '2026-12-29',
               status: 'scheduled',
               isCurrent: true,
@@ -536,7 +542,13 @@ describe('T-03 청취 현황 매트릭스', () => {
           sessions: [
             {
               seq: 1,
-              lesson: { code: 'L2-B1-01', number: 1, title: 'Reading Day 1' },
+              lesson: {
+                code: 'L2-B1-01',
+                number: 1,
+                title: 'Reading Day 1',
+                module: 1,
+                groupLabel: '겨울 1',
+              },
               scheduledDate: '2030-01-01',
               status: 'scheduled',
               isCurrent: true,
@@ -544,7 +556,13 @@ describe('T-03 청취 현황 매트릭스', () => {
             },
             {
               seq: 2,
-              lesson: { code: 'L2-B1-02', number: 2, title: 'Reading Day 2' },
+              lesson: {
+                code: 'L2-B1-02',
+                number: 2,
+                title: 'Reading Day 2',
+                module: 1,
+                groupLabel: '겨울 1',
+              },
               scheduledDate: '2020-01-05',
               status: 'scheduled',
               isCurrent: false,
@@ -587,7 +605,13 @@ describe('T-03 청취 현황 매트릭스', () => {
           sessions: [
             {
               seq: 1,
-              lesson: { code: 'L2-B1-01', number: 1, title: 'Reading Day 1' },
+              lesson: {
+                code: 'L2-B1-01',
+                number: 1,
+                title: 'Reading Day 1',
+                module: 1,
+                groupLabel: '겨울 1',
+              },
               scheduledDate: '2026-12-10',
               status: 'done',
               isCurrent: false,
@@ -595,7 +619,13 @@ describe('T-03 청취 현황 매트릭스', () => {
             },
             {
               seq: 2,
-              lesson: { code: 'L2-B1-02', number: 2, title: 'Reading Day 2' },
+              lesson: {
+                code: 'L2-B1-02',
+                number: 2,
+                title: 'Reading Day 2',
+                module: 1,
+                groupLabel: '겨울 1',
+              },
               scheduledDate: '2026-12-12',
               status: 'done',
               isCurrent: true,

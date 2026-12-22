@@ -11,16 +11,24 @@ export const GROUP_SIZE = 8
 export type MatrixGroup = {
   /** 묶음 번호 1..n */
   id: number
+  /**
+   * 탭 이름 — 그 묶음 행에 든 회차의 서버 묶음 이름 "겨울 3"(BE #179, 학생 화면과 같은 값).
+   * 한 묶음에 교재 묶음 둘이 걸치면 "겨울 1 · 겨울 2", 서버 이름을 모르면 "묶음 2"
+   */
+  label: string
   /** 탭 아래 작은 글자 — 그 묶음에 든 회차 범위 "7~14회" */
   sub: string
 }
 
-type GroupRow = Pick<SessionItem, 'seq' | 'status' | 'lesson'>
+type GroupRow = Pick<SessionItem, 'seq' | 'status'> & {
+  lesson: Pick<SessionItem['lesson'], 'code' | 'groupLabel'>
+}
 
 /**
  * T-03 묶음 탭 1..n — n = 진도표(4.5) 마지막 seq를 8로 나눠 올림.
  * 휴강 행도 seq를 차지해(BE #42) 행이 24를 넘을 수 있고 블랙은 28회, 시작 회차가 있는 반(BE #173)은
- * 24보다 적다(시작 17이면 8행 = 묶음 하나). 작은 글자는 seq가 아니라 그 묶음 행의 실제 회차(휴강 행 제외).
+ * 24보다 적다(시작 17이면 8행 = 묶음 하나). 이름과 작은 글자는 seq가 아니라 그 묶음 행의 실제 회차(휴강 행 제외)에서 —
+ * 탭이 정하는 것은 조회 범위(seq)이고 교재 묶음은 회차의 속성이라, 시작 회차가 있거나 휴강 후 밀기를 한 반은 둘이 어긋난다.
  * 진도표를 못 받았으면 묶음 3개에 seq 범위(받는 중에는 화면이 탭을 그리지 않는다)
  */
 export function matrixGroups(rows: readonly GroupRow[] | undefined): MatrixGroup[] {
@@ -33,8 +41,10 @@ export function matrixGroups(rows: readonly GroupRow[] | undefined): MatrixGroup
     )
     const first = held[0]?.lesson.code
     const last = held.at(-1)?.lesson.code
+    const labels = [...new Set(held.map((r) => r.lesson.groupLabel))]
     return {
       id: i + 1,
+      label: labels.length === 0 ? `묶음 ${i + 1}` : labels.join(' · '),
       sub: first === undefined || last === undefined ? `${from}~${to}회` : lessonRange(first, last),
     }
   })

@@ -518,9 +518,17 @@ describe('T-06 진도표', () => {
       'Day 5 12/22',
     ])
     // 휴강 행이 seq를 하나 차지해 25행 — 마지막 행(seq 25)이 든 4번째 묶음 탭이 생긴다.
-    // 탭의 작은 글자는 seq가 아니라 그 묶음의 실제 회차(마지막 24회 하나)
-    expect(await screen.findByRole('button', { name: /겨울 4/ })).toHaveTextContent('24회')
-    expect(screen.getByRole('button', { name: /겨울 1/ })).toHaveTextContent('1~7회')
+    // 탭 이름은 seq 순서 번호(겨울 4)가 아니라 그 묶음 회차의 서버 묶음 이름(BE #179) —
+    // 밀린 회차는 제 묶음 이름 그대로라 가운데 두 탭은 묶음 둘이 걸친다. 작은 글자는 실제 회차
+    const tabs = within(await screen.findByRole('group', { name: '회차 묶음' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+    expect(tabs).toEqual([
+      '겨울 11~7회',
+      '겨울 1 · 겨울 28~15회',
+      '겨울 2 · 겨울 316~23회',
+      '겨울 324회',
+    ])
   })
 
   it('휴강에서 있던 메모를 비우면 빈 글자(메모 없음)로, 그대로면 note를 빼고 보낸다', async () => {

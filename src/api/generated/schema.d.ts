@@ -477,6 +477,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/content/books/{bookCode}/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 권의 회차 목록
+         * @description 권의 회차 전부, 번호 순(블랙 28, 그 밖 24). number는 권 안 진도표 순서(보충 회차 포함)로 반 생성의 startLessonNumber에 그대로 보내는 값 — 보충 회차가 있는 권은 교재의 회차 번호와 다르다. 사용권과 무관하게 준다(새 반 만들기는 반 생성이 403으로 막음). 권 코드는 대소문자를 구분하지 않는다. 없는 권은 404 NOT_FOUND. 교사·관리자만(학생·운영자 403)
+         */
+        get: operations["bookLessons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listening/flush": {
         parameters: {
             query?: never;
@@ -882,7 +902,7 @@ export interface paths {
         };
         /**
          * 청취 현황 매트릭스
-         * @description 학생(현재 소속, 이름 순) × 회차(seq 순). fromSeq·toSeq는 둘 다 보내거나 둘 다 뺀다(빼면 오늘 회차가 든 8개 묶음 1~8·9~16…, 개강 전이면 1~8). 휴강 행은 열로 오지 않는다. 칸은 열린 회차만 학생마다 항상(진도 없으면 not_started, requiredTotal = 지문 수). 교사는 담당 반, 관리자는 학원 반 전부(끝난 반 포함) — 그 밖은 404
+         * @description 학생(현재 소속, 이름 순) × 회차(seq 순). fromSeq·toSeq는 둘 다 보내거나 둘 다 뺀다(빼면 오늘 회차가 든 seq 8개 단위 1~8·9~16… — 교재 묶음과 무관, 개강 전이면 1~8). 휴강 행은 열로 오지 않는다. 칸은 열린 회차만 학생마다 항상(진도 없으면 not_started, requiredTotal = 지문 수). 교사는 담당 반, 관리자는 학원 반 전부(끝난 반 포함) — 그 밖은 404
          */
         get: operations["matrix"];
         put?: never;
@@ -1062,7 +1082,7 @@ export interface paths {
         };
         /**
          * 반 단어시험 매트릭스
-         * @description 학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 8개 묶음). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401
+         * @description 학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 seq 8개 단위). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401
          */
         get: operations["getClassWordTestMatrix"];
         put?: never;
@@ -1398,6 +1418,31 @@ export interface components {
             code: string;
             /** @enum {string} */
             season: "겨울" | "봄" | "여름" | "가을" | "새봄";
+        };
+        BookLessonItem: {
+            /**
+             * @description 회차 코드. 화면의 회차 번호·보충 표시는 코드 끝(07, S1)
+             * @example L2-B1-07
+             */
+            code: string;
+            /**
+             * Format: int32
+             * @description 권 안 진도표 순서(1~권의 회차 수, 보충 회차 포함). 반 생성의 startLessonNumber에 그대로 보내는 값
+             * @example 7
+             */
+            number: number;
+            /** @example Reading Day 7 */
+            title: string;
+            /** @enum {string} */
+            type: "regular" | "module_review" | "integrated" | "supplement";
+        };
+        BookLessonListResponse: {
+            items: components["schemas"]["BookLessonItem"][];
+            /**
+             * Format: int32
+             * @description 권의 회차 수(= items 길이)
+             */
+            total: number;
         };
         ClassCreateRequest: {
             /**
@@ -1957,6 +2002,17 @@ export interface components {
         MatrixLesson: {
             /** @example L2-B1-05 */
             code: string;
+            /**
+             * @description 교재 묶음 이름(시즌 이름 + 묶음 번호). 학생 회차 목록의 groups[].label·홈의 today.groupLabel과 같은 값
+             * @example 겨울 1
+             */
+            groupLabel: string;
+            /**
+             * Format: int32
+             * @description 교재 묶음 번호(8회차씩 1~3, 블랙 1~4). 회차에 붙은 값이라 seq·조회 범위와 무관 — 24회차 권에서 시작 회차 17인 반은 모든 열이 3. 학생 회차 목록의 groups[].module과 같은 값
+             * @example 1
+             */
+            module: number;
             /**
              * Format: int32
              * @description 권 안 진도표 순서(블랙 1~28, 그 밖 1~24). 화면의 회차 번호는 code 끝
@@ -2879,6 +2935,17 @@ export interface components {
         TeacherLessonRef: {
             /** @example L2-B1-05 */
             code: string;
+            /**
+             * @description 교재 묶음 이름(시즌 이름 + 묶음 번호). 학생 회차 목록의 groups[].label·홈의 today.groupLabel과 같은 값
+             * @example 겨울 1
+             */
+            groupLabel: string;
+            /**
+             * Format: int32
+             * @description 교재 묶음 번호(8회차씩 1~3, 블랙 1~4). 회차에 붙은 값이라 진도표 seq와 무관 — 휴강 후 밀기로 행이 밀려도 그대로. 학생 회차 목록의 groups[].module과 같은 값
+             * @example 1
+             */
+            module: number;
             /** @example Reading Day 5 */
             title: string;
         };
@@ -4382,6 +4449,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StudentLoginResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    bookLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BookLessonListResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */

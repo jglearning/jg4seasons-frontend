@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, TriangleAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/errors'
 import { errorMessage } from '../../shared/errorMessage'
@@ -33,7 +33,7 @@ import { WordTestLegend, WordTestMatrixTable } from './WordTestMatrix'
 // T-03 반 청취 현황(03 §4.2). 학생 × 회차 표, 8회차 묶음(겨울 1·2·3)씩.
 // 칸 상태(완료·진행·미시작·밀림·수업 전)는 서버 값을 모양으로만 바꾼다(format.ts cellLook).
 // 머리글 요약(반 이름·레벨·계절·지금 회차 수)은 반 목록(4.1) 응답을 쓴다 — 4.2의 class에는 계절·인원 수가 없다.
-// 묶음 = 진도표 seq 8개. 묶음 수와 탭의 회차 범위는 진도표(4.5)로 정한다(format.ts matrixGroups)
+// 묶음 = 진도표 seq 8개. 묶음 수와 탭의 이름·회차 범위는 진도표(4.5)로 정한다(format.ts matrixGroups)
 function groupRange(group: number): SeqRange {
   return { fromSeq: (group - 1) * GROUP_SIZE + 1, toSeq: group * GROUP_SIZE }
 }
@@ -233,19 +233,19 @@ export function MatrixPage() {
         </ul>
       )}
 
-      {/* 탭 이름(겨울 1)은 반 목록 응답의 계절이 와야 그린다 — 오기 전에 "1·2·3"만 보이지 않게 */}
+      {/* 탭 이름(겨울 1)은 진도표 회차의 서버 묶음 이름(BE #179). 담당 반이 아니면(목록에 없음) 탭 없음 */}
       {klass && (
         <div className={styles.tabRow}>
           {/* 진도표가 오기 전에도 자리는 잡아 둔다 — 탭이 뒤늦게 생기며 표를 밀지 않게 */}
-          <div className={styles.groups}>
+          {/* 탭이 4개 이상이면(휴강 후 밀기·28회차 권) 탭 수만큼 넓힌다 — 3개 이하는 그대로 */}
+          <div
+            className={groups.length > 3 ? `${styles.groups} ${styles.manyGroups}` : styles.groups}
+            style={{ '--tab-count': groups.length } as CSSProperties}
+          >
             {groups.length > 0 && (
               <ModeTabs
                 label="회차 묶음"
-                options={groups.map((g) => ({
-                  id: g.id,
-                  label: `${klass.book.season} ${g.id}`,
-                  sub: g.sub,
-                }))}
+                options={groups}
                 selected={shownGroup ?? 0}
                 onSelect={(g) => setParam('group', String(g))}
               />
