@@ -96,7 +96,8 @@ describe('T-03 단어시험 탭 — 전환', () => {
     expect(router.state.location.search).toBe('?view=wordTest&section=C')
 
     // 묶음을 바꾸면 영역은 그대로 그 범위
-    await user.click(screen.getByRole('button', { name: /겨울 2/ }))
+    // 묶음 탭은 진도표 응답 뒤에 생긴다 — 표보다 늦을 수 있어 기다린다
+    await user.click(await screen.findByRole('button', { name: /겨울 2/ }))
     expect(await screen.findByText('Day 9')).toBeInTheDocument()
     expect(wordTestUrls).toContain('?section=C&fromSeq=9&toSeq=16')
     expect(router.state.location.search).toBe('?view=wordTest&section=C&group=2')
@@ -106,7 +107,10 @@ describe('T-03 단어시험 탭 — 전환', () => {
     renderAt(`${MATRIX}?view=wordTest&section=D&group=2`)
     await wordTable('D 관련어')
     expect(screen.getByRole('button', { name: /^D/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /겨울 2/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /겨울 2/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     expect(await viewButton('단어시험')).toHaveAttribute('aria-pressed', 'true')
     expect(wordTestUrls).toEqual(['?section=D&fromSeq=9&toSeq=16'])
     // 단어시험 보기에서는 듣기 표를 부르지 않는다
@@ -276,7 +280,10 @@ describe('T-03 단어시험 탭 — 칸', () => {
     await wordTable('C 짧은 글')
     expect(router.state.location.search).toBe('?view=wordTest&section=C&group=1')
     expect(screen.getByRole('button', { name: /^C/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /겨울 1/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /겨울 1/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   it('상세에 링크 state 없이 들어오면(T-05·주소 직접) 뒤로는 회차 상세 그대로', async () => {

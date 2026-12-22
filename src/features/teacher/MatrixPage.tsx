@@ -234,19 +234,22 @@ export function MatrixPage() {
       )}
 
       {/* 탭 이름(겨울 1)은 반 목록 응답의 계절이 와야 그린다 — 오기 전에 "1·2·3"만 보이지 않게 */}
-      {klass && groups.length > 0 && (
+      {klass && (
         <div className={styles.tabRow}>
+          {/* 진도표가 오기 전에도 자리는 잡아 둔다 — 탭이 뒤늦게 생기며 표를 밀지 않게 */}
           <div className={styles.groups}>
-            <ModeTabs
-              label="회차 묶음"
-              options={groups.map((g) => ({
-                id: g.id,
-                label: `${klass.book.season} ${g.id}`,
-                sub: g.sub,
-              }))}
-              selected={shownGroup ?? 0}
-              onSelect={(g) => setParam('group', String(g))}
-            />
+            {groups.length > 0 && (
+              <ModeTabs
+                label="회차 묶음"
+                options={groups.map((g) => ({
+                  id: g.id,
+                  label: `${klass.book.season} ${g.id}`,
+                  sub: g.sub,
+                }))}
+                selected={shownGroup ?? 0}
+                onSelect={(g) => setParam('group', String(g))}
+              />
+            )}
           </div>
           {view === 'wordTest' && (
             <div className={styles.groups}>

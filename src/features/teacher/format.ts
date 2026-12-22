@@ -21,7 +21,7 @@ type GroupRow = Pick<SessionItem, 'seq' | 'status' | 'lesson'>
  * T-03 묶음 탭 1..n — n = 진도표(4.5) 마지막 seq를 8로 나눠 올림.
  * 휴강 행도 seq를 차지해(BE #42) 행이 24를 넘을 수 있고 블랙은 28회, 시작 회차가 있는 반(BE #173)은
  * 24보다 적다(시작 17이면 8행 = 묶음 하나). 작은 글자는 seq가 아니라 그 묶음 행의 실제 회차(휴강 행 제외).
- * 진도표를 못 받았으면 묶음 3개에 seq 범위
+ * 진도표를 못 받았으면 묶음 3개에 seq 범위(받는 중에는 화면이 탭을 그리지 않는다)
  */
 export function matrixGroups(rows: readonly GroupRow[] | undefined): MatrixGroup[] {
   const count = rows === undefined ? 3 : Math.ceil((rows.at(-1)?.seq ?? 0) / GROUP_SIZE)

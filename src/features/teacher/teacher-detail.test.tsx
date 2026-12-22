@@ -519,7 +519,7 @@ describe('T-06 진도표', () => {
     ])
     // 휴강 행이 seq를 하나 차지해 25행 — 마지막 행(seq 25)이 든 4번째 묶음 탭이 생긴다.
     // 탭의 작은 글자는 seq가 아니라 그 묶음의 실제 회차(마지막 24회 하나)
-    expect(screen.getByRole('button', { name: /겨울 4/ })).toHaveTextContent('24회')
+    expect(await screen.findByRole('button', { name: /겨울 4/ })).toHaveTextContent('24회')
     expect(screen.getByRole('button', { name: /겨울 1/ })).toHaveTextContent('1~7회')
   })
 
