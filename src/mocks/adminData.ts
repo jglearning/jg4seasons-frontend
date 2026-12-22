@@ -41,6 +41,39 @@ function startLessonOf(value: unknown, bookCode: string): number | string {
     : `시작 회차는 1~${max} 사이예요`
 }
 
+/**
+ * 권의 회차 목록(BE #178). 블랙(`K-B1`)은 28회 — Day 6개마다 보충 회차가 끼어 7·14·21·28번째가 보충 1~4,
+ * 그래서 8번째가 Day 7. 그 밖의 권은 24회, 순서 번호 = Day 번호
+ */
+export function mockBookLessons(bookCode: string): Schemas['BookLessonItem'][] {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (bookCode !== 'K-B1')
+    return Array.from({ length: 24 }, (_, i) => ({
+      number: i + 1,
+      code: `${bookCode}-${pad(i + 1)}`,
+      title: `Reading Day ${i + 1}`,
+      type: 'regular' as const,
+    }))
+  return Array.from({ length: 28 }, (_, i) => {
+    const number = i + 1
+    const supplement = number / 7
+    if (Number.isInteger(supplement))
+      return {
+        number,
+        code: `K-B1-S${supplement}`,
+        title: `보충 ${supplement}`,
+        type: 'supplement' as const,
+      }
+    const day = number - Math.floor(number / 7)
+    return {
+      number,
+      code: `K-B1-${pad(day)}`,
+      title: `Reading Day ${day}`,
+      type: 'regular' as const,
+    }
+  })
+}
+
 // 레벨 이름·색(백엔드 시드 V2__reference_data와 같은 값)
 const LEVELS: Record<string, Class['level']> = {
   L1: { code: 'L1', nameKo: '민트', colorHex: '#0F8A74' },
@@ -677,6 +710,18 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
         .filter((t) => t.status === 'active')
         .map((t) => ({ id: t.id, name: t.name }))
       return HttpResponse.json<Schemas['TeacherOptionsResponse']>({ items })
+    }),
+
+    // 권의 회차 목록(BE #178) — 교사·관리자만, 사용권은 보지 않는다. 권 코드는 대소문자 무관
+    http.get('*/api/v1/content/books/:bookCode/lessons', async ({ request, params }) => {
+      await delay()
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const bookCode = String(params.bookCode).toUpperCase()
+      if (LEVEL_SEASON[bookCode] === undefined)
+        return problem(request, 404, 'NOT_FOUND', '권을 찾을 수 없어요')
+      const items = mockBookLessons(bookCode)
+      return HttpResponse.json<Schemas['BookLessonListResponse']>({ items, total: items.length })
     }),
 
     http.get('*/api/v1/admin/classes/options', async ({ request }) => {
