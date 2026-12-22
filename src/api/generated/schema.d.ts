@@ -16,7 +16,7 @@ export interface paths {
         put?: never;
         /**
          * 반 생성
-         * @description 진도표(권의 회차 수만큼 — 블랙 28, 그 밖 24회, 개강일 포함, 수업 요일마다, 공휴일 미반영)와 가입 코드를 함께 만든다. 없는 권·잘못된 요일·이름은 400(errors[].field), 다른 학원·비활성 교사는 404. 교사가 만들면 담당 교사에 자기가 들어간다(teacherIds에 없어도). X-CSRF 필요
+         * @description 진도표(시작 회차부터 권의 끝 회차까지 — 시작 회차 1이면 블랙 28, 그 밖 24회. 개강일 포함, 수업 요일마다, 공휴일 미반영)와 가입 코드를 함께 만든다. 없는 권·잘못된 요일·이름·시작 회차는 400(errors[].field), 다른 학원·비활성 교사는 404. 교사가 만들면 담당 교사에 자기가 들어간다(teacherIds에 없어도). X-CSRF 필요
          */
         post: operations["createClass"];
         delete?: never;
@@ -862,7 +862,7 @@ export interface paths {
         };
         /**
          * 회차 상세
-         * @description 학생 × 지문 트랙 표(트랙은 지문 → 목소리 순, 학생은 그 반 현재 소속 이름 순 — 매트릭스와 같은 학생). byTrack은 들은 트랙만. 수업 전 회차도 조회된다. 그 반 권의 회차가 아니거나 없으면 404. 요청한 교사가 비활성화됐으면 401
+         * @description 학생 × 지문 트랙 표(트랙은 지문 → 목소리 순, 학생은 그 반 현재 소속 이름 순 — 매트릭스와 같은 학생). byTrack은 들은 트랙만. 수업 전 회차도 조회된다. 그 반 권의 회차가 아니거나, 없거나, 그 반 진도표에 없으면(시작 회차 앞 회차) 404. 요청한 교사가 비활성화됐으면 401
          */
         get: operations["lesson"];
         put?: never;
@@ -1412,6 +1412,12 @@ export interface components {
              * @description 개강일(학원 날짜). 지난 날짜도 됨. 이날이 수업 요일이면 1회차
              */
             startDate: string;
+            /**
+             * Format: int32
+             * @description 시작 회차: 권 안 진도표 순서 번호(1~권의 회차 수, 보충 회차 포함). 진도표를 이 회차부터 만든다. 없거나 null이면 1. 범위 밖이면 400 VALIDATION(startLessonNumber, 명단 가져오기에서는 classes[i].newClass.startLessonNumber). 만든 뒤 바꿀 수 없음
+             * @example 1
+             */
+            startLessonNumber?: number;
             /** @description 담당 교사 id. 그 학원의 활성 교사·관리자만(아니면 404). 빈 배열 허용 */
             teacherIds: number[];
             /**
@@ -1540,6 +1546,12 @@ export interface components {
              * @description 개강일(학원 날짜)
              */
             startDate: string;
+            /**
+             * Format: int32
+             * @description 시작 회차: 권 안 진도표 순서 번호. 진도표 1행의 회차. 기존 반은 1
+             * @example 1
+             */
+            startLessonNumber: number;
             /** @enum {string} */
             status: "active" | "finished" | "archived";
             /**
