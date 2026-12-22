@@ -1,6 +1,6 @@
-import type { MatrixCell, MatrixSession } from './teacherApi'
+import type { MatrixCell, MatrixSession, SessionItem } from './teacherApi'
 import type { Status } from '../../shared/ui/StatusPill'
-import { voiceLabel } from '../../shared/lessonLabel'
+import { lessonCircleNo, lessonNoLabel, voiceLabel } from '../../shared/lessonLabel'
 
 // 교사 화면 글자. 날짜·상태는 서버 값을 글자로만 바꾼다(열림·밀림·완료를 판단하지 않음).
 // 학원 날짜 "12/19 (토)"는 shared/dates.ts(관리자·운영자 화면과 같이 씀)
@@ -8,13 +8,44 @@ import { voiceLabel } from '../../shared/lessonLabel'
 /** T-03 매트릭스 묶음 하나 = 진도표 seq 8개 */
 export const GROUP_SIZE = 8
 
+export type MatrixGroup = {
+  /** 묶음 번호 1..n */
+  id: number
+  /** 탭 아래 작은 글자 — 그 묶음에 든 회차 범위 "7~14회" */
+  sub: string
+}
+
+type GroupRow = Pick<SessionItem, 'seq' | 'status' | 'lesson'>
+
 /**
- * T-03 묶음 번호 1..n — n = 진도표(4.5) 마지막 seq를 8로 나눠 올림, 최소 3(겨울 1·2·3).
- * 휴강 행도 seq를 차지해(BE #42) 행이 24를 넘을 수 있고 블랙은 28회. 진도표가 오기 전·못 받으면 3
+ * T-03 묶음 탭 1..n — n = 진도표(4.5) 마지막 seq를 8로 나눠 올림.
+ * 휴강 행도 seq를 차지해(BE #42) 행이 24를 넘을 수 있고 블랙은 28회, 시작 회차가 있는 반(BE #173)은
+ * 24보다 적다(시작 17이면 8행 = 묶음 하나). 작은 글자는 seq가 아니라 그 묶음 행의 실제 회차(휴강 행 제외).
+ * 진도표를 못 받았으면 묶음 3개에 seq 범위
  */
-export function matrixGroups(lastSeq: number | undefined): number[] {
-  const count = Math.max(3, Math.ceil((lastSeq ?? 0) / GROUP_SIZE))
-  return Array.from({ length: count }, (_, i) => i + 1)
+export function matrixGroups(rows: readonly GroupRow[] | undefined): MatrixGroup[] {
+  const count = rows === undefined ? 3 : Math.ceil((rows.at(-1)?.seq ?? 0) / GROUP_SIZE)
+  return Array.from({ length: count }, (_, i) => {
+    const from = i * GROUP_SIZE + 1
+    const to = from + GROUP_SIZE - 1
+    const held = (rows ?? []).filter(
+      (r) => r.seq >= from && r.seq <= to && r.status !== 'cancelled',
+    )
+    const first = held[0]?.lesson.code
+    const last = held.at(-1)?.lesson.code
+    return {
+      id: i + 1,
+      sub: first === undefined || last === undefined ? `${from}~${to}회` : lessonRange(first, last),
+    }
+  })
+}
+
+/** "7~14회" · 한 회차면 "17회" · 보충 회차가 끝에 걸리면 "5회~보충 1" */
+function lessonRange(first: string, last: string): string {
+  if (first === last) return lessonNoLabel(first)
+  const [a, b] = [lessonCircleNo(first), lessonCircleNo(last)]
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) return `${a}~${b}회`
+  return `${lessonNoLabel(first)}~${lessonNoLabel(last)}`
 }
 
 /** "2026-12-19" → "12/19" (매트릭스 머리글) */

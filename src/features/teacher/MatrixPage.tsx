@@ -33,7 +33,7 @@ import { WordTestLegend, WordTestMatrixTable } from './WordTestMatrix'
 // T-03 반 청취 현황(03 §4.2). 학생 × 회차 표, 8회차 묶음(겨울 1·2·3)씩.
 // 칸 상태(완료·진행·미시작·밀림·수업 전)는 서버 값을 모양으로만 바꾼다(format.ts cellLook).
 // 머리글 요약(반 이름·레벨·계절·지금 회차 수)은 반 목록(4.1) 응답을 쓴다 — 4.2의 class에는 계절·인원 수가 없다.
-// 묶음 = 진도표 seq 8개. 묶음 수는 진도표(4.5)의 마지막 seq로 정한다(format.ts matrixGroups)
+// 묶음 = 진도표 seq 8개. 묶음 수와 탭의 회차 범위는 진도표(4.5)로 정한다(format.ts matrixGroups)
 function groupRange(group: number): SeqRange {
   return { fromSeq: (group - 1) * GROUP_SIZE + 1, toSeq: group * GROUP_SIZE }
 }
@@ -86,7 +86,8 @@ export function MatrixPage() {
   })
   const sessions = useQuery(sessionsQuery(classId))
   const klass = classes.data?.items.find((c) => c.id === classId)
-  const groups = matrixGroups(sessions.data?.items.at(-1)?.seq)
+  // 진도표가 오기 전에는 탭을 그리지 않는다 — 기본 3개를 먼저 보였다가 줄어들지 않게. 못 받았으면 기본 3개
+  const groups = sessions.isPending ? [] : matrixGroups(sessions.data?.items)
 
   const setParam = (key: 'view' | 'section' | 'group', value: string | undefined) =>
     setSearchParams(
@@ -233,15 +234,15 @@ export function MatrixPage() {
       )}
 
       {/* 탭 이름(겨울 1)은 반 목록 응답의 계절이 와야 그린다 — 오기 전에 "1·2·3"만 보이지 않게 */}
-      {klass && (
+      {klass && groups.length > 0 && (
         <div className={styles.tabRow}>
           <div className={styles.groups}>
             <ModeTabs
               label="회차 묶음"
               options={groups.map((g) => ({
-                id: g,
-                label: `${klass.book.season} ${g}`,
-                sub: `${(g - 1) * GROUP_SIZE + 1}~${g * GROUP_SIZE}회`,
+                id: g.id,
+                label: `${klass.book.season} ${g.id}`,
+                sub: g.sub,
               }))}
               selected={shownGroup ?? 0}
               onSelect={(g) => setParam('group', String(g))}
