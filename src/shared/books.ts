@@ -12,7 +12,7 @@ const LEVELS = [
 const SEASONS = ['겨울', '봄', '여름', '가을'] as const
 
 /**
- * 권 고르기 목록 — 백엔드 기준 데이터(V2__reference_data.sql)와 같은 17권: L1~L4는 시즌 4개, 블랙(K)은 B1 하나.
+ * 권 고르기 목록 — 백엔드 기준 데이터(V2__reference_data.sql)와 같은 17권: L1~L4는 시즌 4개, 블랙(K)은 B1 하나(시즌 이름 "새봄").
  * 권 목록 API가 없어 프론트에 둔다(백엔드에 GET /books 요청). 권 제목은 문법 이름이라 보이지 않는다(카피 규칙)
  */
 export type BookGroup = {
@@ -27,7 +27,8 @@ export type BookGroup = {
 export const BOOK_GROUPS: BookGroup[] = LEVELS.map((level) => ({
   level: level.code,
   name: level.name,
-  books: (level.code === 'K' ? SEASONS.slice(0, 1) : SEASONS).map((season, i) => {
+  // 블랙은 계절 세트가 아니라 "새봄 블랙" 한 권 — 서버 season과 같은 이름(BE ADR-27)
+  books: (level.code === 'K' ? ['새봄'] : SEASONS).map((season, i) => {
     const code = `${level.code}-B${i + 1}`
     return { code, season, label: `${level.name} · ${season} (${code})` }
   }),
