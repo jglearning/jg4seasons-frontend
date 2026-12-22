@@ -162,6 +162,64 @@ describe('A-05 ③ 반 정하기', () => {
     expect(card('겨울 그린 A')).not.toHaveTextContent('정해 주세요')
   })
 
+  it('새 반 시작 회차: 기본 1, 1 이상 정수가 아니면 보내지 않고 그 칸으로 — 고치면 숫자로 보냄(BE #173)', async () => {
+    const user = userEvent.setup()
+    await pasteRoster(user, ROSTER)
+    await user.click(screen.getByRole('button', { name: '다음 · 반 정하기' }))
+    await fillNewClass(user, '겨울 블루 B')
+    const blue = card('겨울 블루 B')
+    // 반 이름 칸도 글자 칸 — 이름이 정확히 '시작 회차'인 칸
+    const start = within(blue).getByRole('textbox', { name: '시작 회차' })
+    expect(start).toHaveValue('1')
+
+    await user.clear(start)
+    await user.click(screen.getByRole('button', { name: '검사하기' }))
+    expect(sent).toEqual([])
+    expect(blue).toHaveTextContent('시작 회차를 정해 주세요')
+    expect(start).toHaveFocus()
+    expect(start).toHaveAttribute('aria-invalid', 'true')
+
+    await user.type(start, '7')
+    await user.click(screen.getByRole('button', { name: '검사하기' }))
+    await screen.findByRole('heading', { name: /확인할 것 1개/ })
+    const body = sentTo(CHECK)[0]!.body as { classes: Array<{ newClass?: unknown }> }
+    expect(body.classes[1]!.newClass).toMatchObject({ startLessonNumber: 7 })
+  })
+
+  it('보충 회차가 있는 권(블랙)을 고른 새 반에만 시작 회차 안내 — Day 번호와 다름', async () => {
+    const user = userEvent.setup()
+    await pasteRoster(user, ROSTER)
+    await user.click(screen.getByRole('button', { name: '다음 · 반 정하기' }))
+    const blue = card('겨울 블루 B')
+    const start = within(blue).getByRole('textbox', { name: '시작 회차' })
+    await user.selectOptions(within(blue).getByRole('combobox', { name: '권' }), 'L3-B1')
+    expect(blue).not.toHaveTextContent('보충 회차')
+
+    await user.selectOptions(within(blue).getByRole('combobox', { name: '권' }), 'K-B1')
+    expect(start).toHaveAccessibleDescription(
+      /이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다릅니다. 시작 회차는 보충 회차도 세어\s+진도표 순서로 입력합니다/,
+    )
+  })
+
+  it('시작 회차가 권의 회차 수를 넘으면 서버 검사 오류를 그 반 설정에 보이고 카드로 돌아가 고침', async () => {
+    const user = userEvent.setup()
+    await pasteRoster(user, ['반\t이름', '겨울 블루 B\t새학생'].join('\n'))
+    await user.click(screen.getByRole('button', { name: '다음 · 반 정하기' }))
+    await fillNewClass(user, '겨울 블루 B')
+    const start = within(card('겨울 블루 B')).getByRole('textbox', { name: '시작 회차' })
+    await user.clear(start)
+    await user.type(start, '25')
+    await user.click(screen.getByRole('button', { name: '검사하기' }))
+
+    const errors = await screen.findByRole('region', { name: /고칠 것 1개/ })
+    expect(errors).toHaveTextContent('겨울 블루 B · 반 설정')
+    expect(errors).toHaveTextContent('시작 회차는 1~24 사이예요')
+    await user.click(within(errors).getByRole('button', { name: '반 정하기에서 고치기' }))
+    expect(within(card('겨울 블루 B')).getByRole('textbox', { name: '시작 회차' })).toHaveValue(
+      '25',
+    )
+  })
+
   it('반마다 50명을 넘으면 한도 안내, 검사를 보내지 않음', async () => {
     const user = userEvent.setup()
     const lines = Array.from({ length: 51 }, (_, i) => `겨울 그린 A\t학생${i + 1}`)
@@ -195,6 +253,7 @@ describe('A-05 ④ 검사 · 만들기 · ⑥ 결과', () => {
             name: '겨울 블루 B반',
             bookCode: 'L3-B1',
             startDate: '2026-12-08',
+            startLessonNumber: 1,
             weekdays: [1, 3],
             teacherIds: [],
           },

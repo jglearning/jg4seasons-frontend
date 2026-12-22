@@ -327,7 +327,7 @@ th[data-skip] .colSelect {
 
 .newGrid {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) 160px;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) 160px 110px;
   gap: var(--space-3) var(--space-4);
   align-items: start;
 }
@@ -335,6 +335,14 @@ th[data-skip] .colSelect {
 .weekdays,
 .teachers {
   grid-column: 1 / -1;
+}
+
+/* 새 반 칸 아래 한 줄 안내(보충 회차가 있는 권의 시작 회차) */
+.gridNote {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .missing {

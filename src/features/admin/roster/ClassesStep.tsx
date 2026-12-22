@@ -7,12 +7,13 @@ import { RadioGroup } from '../../../shared/ui/RadioGroup'
 import { SelectField } from '../../../shared/ui/SelectField'
 import { TextField } from '../../../shared/ui/TextField'
 import type { AdminClass } from '../adminApi'
-import { WEEKDAY_OPTIONS } from '../format'
+import { hasSupplementLessons, WEEKDAY_OPTIONS } from '../format'
 import {
   groupTitle,
   initialChoice,
   limitProblems,
   missingFields,
+  missingText,
   type ClassChoice,
   type Group,
   type NewClassDraft,
@@ -40,6 +41,7 @@ const FIELD_ID: Record<string, string> = {
   '반 이름': 'name',
   권: 'book',
   개강일: 'start',
+  '시작 회차': 'startLesson',
   요일: 'weekdays',
 }
 
@@ -164,6 +166,7 @@ function ClassCard({
   const invalid = (field: string) => (missing.includes(field) ? true : undefined)
   const picked = activeClasses.find((c) => c.id === choice.existingId)
   const missingId = `${id}-missing`
+  const supplement = hasSupplementLessons(choice.draft.bookCode)
 
   return (
     <section
@@ -265,6 +268,29 @@ function ClassCard({
             aria-invalid={invalid('개강일')}
             aria-describedby={missing.length > 0 ? missingId : undefined}
           />
+          {/* 진도표 순서 번호(BE #173). 상한은 권마다 달라 ④ 서버 검사가 짚는다.
+              숫자 칸(type=number)은 휠·화살표로 값이 바뀌어 글자 칸으로 받는다(A-01과 같음) */}
+          <TextField
+            id={`${id}-startLesson`}
+            size="teacher"
+            inputMode="numeric"
+            autoComplete="off"
+            label="시작 회차"
+            value={choice.draft.startLesson}
+            onChange={(e) => draft({ startLesson: e.target.value })}
+            aria-invalid={invalid('시작 회차')}
+            aria-describedby={
+              [missing.length > 0 && missingId, supplement && `${id}-startLesson-note`]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
+          />
+          {supplement && (
+            <p id={`${id}-startLesson-note`} className={styles.gridNote}>
+              이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다릅니다. 시작 회차는 보충 회차도 세어
+              진도표 순서로 입력합니다
+            </p>
+          )}
           <div id={`${id}-weekdays`} className={styles.weekdays}>
             <CheckboxGroup
               legend="요일"
@@ -287,7 +313,7 @@ function ClassCard({
       {missing.length > 0 && (
         <p id={missingId} className={styles.missing}>
           <Info size={16} aria-hidden="true" />
-          {missing.join(' · ')}을 정해 주세요
+          {missingText(missing)}
         </p>
       )}
     </section>

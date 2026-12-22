@@ -1,4 +1,5 @@
 import type { components } from '../../../api/generated/schema'
+import { parseStartLesson } from '../format'
 import type { ColumnRole, ParsedRow } from './parse'
 
 // A-05 명단 가져오기 ②→③→④: 학생 줄 → 반 이름별 묶음 → 반 정하기 → 요청 본문(RosterImportRequest, BE #67).
@@ -28,6 +29,8 @@ export type NewClassDraft = {
   name: string
   bookCode: string
   startDate: string
+  /** 시작 회차 입력 글자(기본 '1', BE #173) — 숫자로는 보낼 때 바꾼다 */
+  startLesson: string
   weekdays: number[]
   teacherIds: number[]
 }
@@ -98,13 +101,17 @@ export function initialChoice(
       name: defaultClassName(group.label),
       bookCode: '',
       startDate: '',
+      startLesson: '1',
       weekdays: [],
       teacherIds: [],
     },
   }
 }
 
-/** 화면에서 먼저 막는 빈 칸(나머지 규칙은 서버 검사). 교사는 선택(A-01과 같음) */
+/**
+ * 화면에서 먼저 막는 빈 칸(나머지 규칙은 서버 검사). 교사는 선택(A-01과 같음).
+ * 시작 회차는 1 이상 정수가 아니면 막는다 — 상한(권의 회차 수)은 서버 검사
+ */
 export function missingFields(choice: ClassChoice): string[] {
   if (choice.mode === 'existing') return choice.existingId === null ? ['반'] : []
   const d = choice.draft
@@ -112,8 +119,17 @@ export function missingFields(choice: ClassChoice): string[] {
   if (d.name.trim() === '') missing.push('반 이름')
   if (d.bookCode === '') missing.push('권')
   if (d.startDate === '') missing.push('개강일')
+  if (parseStartLesson(d.startLesson) === undefined) missing.push('시작 회차')
   if (d.weekdays.length === 0) missing.push('요일')
   return missing
+}
+
+/** "권 · 요일을" · "시작 회차를" — 마지막 이름의 받침에 맞춘 조사 */
+export function missingText(missing: string[]): string {
+  const last = missing.at(-1) ?? ''
+  const code = last.charCodeAt(last.length - 1) - 0xac00
+  const hasFinal = code >= 0 && code <= 11171 && code % 28 !== 0
+  return `${missing.join(' · ')}${hasFinal ? '을' : '를'} 정해 주세요`
 }
 
 export function groupTitle(group: Group): string {
@@ -169,6 +185,7 @@ export function buildRequest(
           name: d?.name.trim() ?? '',
           bookCode: d?.bookCode ?? '',
           startDate: d?.startDate ?? '',
+          startLessonNumber: parseStartLesson(d?.startLesson ?? '') ?? 1,
           weekdays: [...(d?.weekdays ?? [])].sort(byNumber),
           teacherIds: [...(d?.teacherIds ?? [])].sort(byNumber),
         },
