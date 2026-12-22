@@ -130,6 +130,8 @@ describe('A-01 반 관리', () => {
           name: '봄 그린 B반',
           bookCode: 'L2-B2',
           startDate: '2027-03-02',
+          // 시작 회차를 건드리지 않으면 1(BE #173)
+          startLessonNumber: 1,
           weekdays: [1, 3],
           teacherIds: [ADMIN_MOCK.teacherId],
         },
@@ -137,6 +139,85 @@ describe('A-01 반 관리', () => {
     ])
     expect(screen.getByText('그린 · 봄 (L2-B2)')).toBeInTheDocument()
     expect(screen.getByText('N001K7QX')).toBeInTheDocument()
+    expect(screen.getByText('1번째 회차부터')).toBeInTheDocument()
+  })
+
+  /** 반 만들기 칸을 채운다(시작 회차 빼고) */
+  async function fillNewClass(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole('heading', { name: '반 만들기' })
+    await user.type(screen.getByLabelText('반 이름'), '겨울 그린 C반')
+    await user.selectOptions(screen.getByLabelText('권'), 'L2-B1')
+    await user.type(screen.getByLabelText('개강일'), '2026-12-22')
+    await user.click(within(screen.getByRole('group', { name: '수업 요일' })).getByLabelText('화'))
+  }
+
+  it('반 만들기: 시작 회차를 숫자로 보내고, 만든 반 상세에 표시(BE #173)', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/new')
+    await fillNewClass(user)
+    const start = screen.getByRole('textbox', { name: '시작 회차' })
+    expect(start).toHaveValue('1')
+    expect(screen.getByText('권·개강일·수업 요일·시작 회차는 만든 뒤 바꿀 수 없음')).toBeVisible()
+
+    await user.clear(start)
+    await user.type(start, '7')
+    await user.click(screen.getByRole('button', { name: '만들기' }))
+
+    expect(await screen.findByRole('heading', { name: '겨울 그린 C반' })).toBeInTheDocument()
+    expect(sent.map((s) => s.body)).toEqual([expect.objectContaining({ startLessonNumber: 7 })])
+    expect(screen.getByText('7번째 회차부터')).toBeInTheDocument()
+  })
+
+  it('반 만들기: 보충 회차가 있는 권(블랙)을 고르면 시작 회차 안내가 Day 번호와 다르다고 알림', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/new')
+    await screen.findByRole('heading', { name: '반 만들기' })
+    const start = screen.getByRole('textbox', { name: '시작 회차' })
+    expect(start).toHaveAccessibleDescription('교재 중간부터 시작하는 반만 변경')
+
+    await user.selectOptions(screen.getByLabelText('권'), 'K-B1')
+    expect(start).toHaveAccessibleDescription(
+      '이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다름. 보충 회차도 세어 진도표 순서로 입력',
+    )
+
+    await user.selectOptions(screen.getByLabelText('권'), 'L4-B4')
+    expect(start).toHaveAccessibleDescription('교재 중간부터 시작하는 반만 변경')
+  })
+
+  it('반 만들기: 시작 회차가 1 이상 정수가 아니면 보내지 않고 그 칸에 안내', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/new')
+    await fillNewClass(user)
+    const start = screen.getByRole('textbox', { name: '시작 회차' })
+
+    await user.clear(start)
+    await user.click(screen.getByRole('button', { name: '만들기' }))
+    expect(screen.getByText('시작 회차는 1 이상의 숫자')).toBeInTheDocument()
+    expect(start).toHaveAttribute('aria-invalid', 'true')
+    expect(start).toHaveFocus()
+    expect(sent).toEqual([])
+
+    // 고치면 안내가 사라진다
+    await user.type(start, '0')
+    expect(screen.queryByText('시작 회차는 1 이상의 숫자')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '만들기' }))
+    expect(screen.getByText('시작 회차는 1 이상의 숫자')).toBeInTheDocument()
+    expect(sent).toEqual([])
+  })
+
+  it('반 만들기: 권의 회차 수를 넘으면 서버 문구를 시작 회차 칸 아래에', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/new')
+    await fillNewClass(user)
+    const start = screen.getByRole('textbox', { name: '시작 회차' })
+    await user.clear(start)
+    await user.type(start, '25')
+    await user.click(screen.getByRole('button', { name: '만들기' }))
+
+    expect(await screen.findByText('시작 회차는 1~24 사이예요')).toBeInTheDocument()
+    expect(start).toHaveAttribute('aria-invalid', 'true')
+    expect(start).toHaveAccessibleDescription(/시작 회차는 1~24 사이예요/)
+    expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
   })
 
   it('반 만들기: 서버 칸 오류는 그 칸 옆에', async () => {

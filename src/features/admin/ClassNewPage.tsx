@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type SubmitEvent } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../shared/ui/Button'
 import { CheckboxGroup } from '../../shared/ui/CheckboxGroup'
@@ -8,15 +8,16 @@ import { TextField } from '../../shared/ui/TextField'
 import { createClass, teacherOptionsQuery } from './adminApi'
 import { useManager } from './useManager'
 import { BOOK_OPTIONS } from '../../shared/books'
-import { WEEKDAY_OPTIONS } from './format'
+import { hasSupplementLessons, parseStartLesson, WEEKDAY_OPTIONS } from './format'
 import { useSubmit } from '../../shared/useSubmit'
 import { ADMIN_COPY } from './adminCopy'
 import styles from './Admin.module.css'
 
-// A-01 반 만들기(ADM-01, POST /admin/classes). 서버가 24회차 진도표와 가입 코드를 만든다.
-// 권·개강일·요일은 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다.
+// A-01 반 만들기(ADM-01, POST /admin/classes). 서버가 시작 회차부터 권 끝까지의 진도표와 가입 코드를 만든다.
+// 권·개강일·요일·시작 회차는 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다.
+// 시작 회차(BE #173)는 진도표 순서 번호 — 화면은 1 이상 정수만 보고, 상한(권의 회차 수)은 서버 400 문구를 칸 아래에.
 // 교사가 만들면 서버가 자기를 담당으로 넣는다(BE #165) — 자기는 고르기 목록에서 빼고 고정 줄로 보인다
-const FIELDS = ['name', 'bookCode', 'startDate', 'weekdays', 'teacherIds']
+const FIELDS = ['name', 'bookCode', 'startDate', 'startLessonNumber', 'weekdays', 'teacherIds']
 
 export function ClassNewPage() {
   const navigate = useNavigate()
@@ -28,16 +29,27 @@ export function ClassNewPage() {
   const [startDate, setStartDate] = useState('')
   const [weekdays, setWeekdays] = useState<number[]>([])
   const [teacherIds, setTeacherIds] = useState<number[]>([])
+  const [startLesson, setStartLesson] = useState('1')
+  // 보내기 전에 화면이 막은 시작 회차(빈 값·1 미만·소수). 칸을 고치면 지운다
+  const [startLessonInvalid, setStartLessonInvalid] = useState(false)
+  const startLessonRef = useRef<HTMLInputElement>(null)
   const submit = useSubmit(ADMIN_COPY)
 
   async function onSubmit(event: SubmitEvent) {
     event.preventDefault()
+    const startLessonNumber = parseStartLesson(startLesson)
+    if (startLessonNumber === undefined) {
+      setStartLessonInvalid(true)
+      startLessonRef.current?.focus()
+      return
+    }
     const created = await submit.run(
       () =>
         createClass({
           name: name.trim(),
           bookCode,
           startDate,
+          startLessonNumber,
           weekdays: [...weekdays].sort((a, b) => a - b),
           teacherIds: [...teacherIds].sort((a, b) => a - b),
         }),
@@ -64,7 +76,7 @@ export function ClassNewPage() {
       <div className={styles.head}>
         <div>
           <h1 className={styles.title}>반 만들기</h1>
-          <p className={styles.sub}>권·개강일·수업 요일은 만든 뒤 바꿀 수 없음</p>
+          <p className={styles.sub}>권·개강일·수업 요일·시작 회차는 만든 뒤 바꿀 수 없음</p>
         </div>
       </div>
       <form className={styles.form} onSubmit={onSubmit} noValidate>
@@ -95,6 +107,30 @@ export function ClassNewPage() {
           onChange={(e) => setStartDate(e.target.value)}
           required
           error={submit.fieldError('startDate')}
+        />
+        <TextField
+          ref={startLessonRef}
+          size="teacher"
+          // 숫자 칸(type=number)은 휠·화살표로 값이 바뀐다 — 만든 뒤 못 바꾸는 값이라 글자 칸으로 받는다
+          inputMode="numeric"
+          autoComplete="off"
+          label="시작 회차"
+          hint={
+            hasSupplementLessons(bookCode)
+              ? '이 권은 보충 회차가 끼어 있어 교재의 Day 번호와 다름. 보충 회차도 세어 진도표 순서로 입력'
+              : '교재 중간부터 시작하는 반만 변경'
+          }
+          value={startLesson}
+          onChange={(e) => {
+            setStartLesson(e.target.value)
+            setStartLessonInvalid(false)
+          }}
+          required
+          error={
+            startLessonInvalid
+              ? '시작 회차는 1 이상의 숫자'
+              : submit.fieldError('startLessonNumber')
+          }
         />
         <CheckboxGroup
           legend="수업 요일"
