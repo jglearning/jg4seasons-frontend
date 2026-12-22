@@ -245,6 +245,14 @@ describe('T-04 학생 상세', () => {
 })
 
 describe('T-05 회차 상세', () => {
+  it('그 반 진도표에 없는 회차(시작 회차 앞 회차 등)는 404 문구만 — 다시 시도 없음(BE #173)', async () => {
+    renderAt('/teacher/classes/12/lessons/L2-B1-99')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('회차를 찾을 수 없습니다')
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
   it('학생 × 지문 열(목소리 4개를 한 칸에), 칸은 완료 ✓ · 들은 구간 % · 안 들음 —', async () => {
     renderAt('/teacher/classes/12/lessons/L2-B1-05')
     expect(
