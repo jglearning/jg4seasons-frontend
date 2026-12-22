@@ -29,6 +29,18 @@ for (const level of ['L1', 'L2', 'L3', 'L4']) {
 }
 LEVEL_SEASON['K-B1'] = { level: 'K', season: '새봄' }
 
+/**
+ * 시작 회차(BE #173): 없거나 null이면 1. 정수가 아니거나 1~권의 회차 수(블랙 28, 그 밖 24) 밖이면 서버 문구.
+ * 실제 서버는 7.0도 400이지만 JSON을 읽은 뒤에는 7과 구분할 수 없어 목은 받는다
+ */
+function startLessonOf(value: unknown, bookCode: string): number | string {
+  if (value === undefined || value === null) return 1
+  const max = bookCode === 'K-B1' ? 28 : 24
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
+    ? value
+    : `시작 회차는 1~${max} 사이예요`
+}
+
 // 레벨 이름·색(백엔드 시드 V2__reference_data와 같은 값)
 const LEVELS: Record<string, Class['level']> = {
   L1: { code: 'L1', nameKo: '민트', colorHex: '#0F8A74' },
@@ -490,6 +502,9 @@ function checkRosterBody(
           message: '이 권은 사용 기간이 아니에요',
         })
       }
+      const start = startLessonOf(nc.startLessonNumber, bookCode)
+      if (LEVEL_SEASON[bookCode] && typeof start === 'string')
+        errors.push({ code: 'VALIDATION', field: at('startLessonNumber'), message: start })
       if (ids(nc.weekdays).length === 0)
         errors.push({
           code: 'VALIDATION',
@@ -568,7 +583,7 @@ function createRosterFromBody(body: Record<string, unknown>): Schemas['RosterImp
         level: LEVELS[book.level],
         season: book.season,
         startDate: text(nc.startDate),
-        startLessonNumber: 1,
+        startLessonNumber: Number(startLessonOf(nc.startLessonNumber, bookCode)) || 1,
         weekdays: ids(nc.weekdays).sort((a, b) => a - b),
         accessCode: newAccessCode(),
         codeIssuedAt: '2026-11-24T10:00:00Z',
@@ -767,7 +782,11 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
         errors.push({ field: 'startDate', message: '개강일을 입력해 주세요' })
       if (weekdays.length === 0)
         errors.push({ field: 'weekdays', message: '수업 요일을 하나 이상 골라 주세요' })
-      if (errors.length > 0 || !book) return validation(request, errors)
+      const start = startLessonOf(body.startLessonNumber, String(body.bookCode ?? ''))
+      if (book && typeof start === 'string')
+        errors.push({ field: 'startLessonNumber', message: start })
+      if (errors.length > 0 || !book || typeof start === 'string')
+        return validation(request, errors)
       const created: Class = {
         id: nextId++,
         name,
@@ -776,7 +795,7 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
         level: LEVELS[book.level],
         season: book.season,
         startDate: String(body.startDate),
-        startLessonNumber: 1,
+        startLessonNumber: start,
         weekdays: [...weekdays].sort((a, b) => a - b),
         accessCode: newAccessCode(),
         codeIssuedAt: '2026-11-06T10:00:00Z',
