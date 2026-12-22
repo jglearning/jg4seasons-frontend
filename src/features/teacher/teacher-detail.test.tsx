@@ -245,6 +245,14 @@ describe('T-04 학생 상세', () => {
 })
 
 describe('T-05 회차 상세', () => {
+  it('그 반 진도표에 없는 회차(시작 회차 앞 회차 등)는 404 문구만 — 다시 시도 없음(BE #173)', async () => {
+    renderAt('/teacher/classes/12/lessons/L2-B1-99')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('회차를 찾을 수 없습니다')
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
   it('학생 × 지문 열(목소리 4개를 한 칸에), 칸은 완료 ✓ · 들은 구간 % · 안 들음 —', async () => {
     renderAt('/teacher/classes/12/lessons/L2-B1-05')
     expect(
@@ -509,8 +517,10 @@ describe('T-06 진도표', () => {
       'Day 4 12/17 지금 회차',
       'Day 5 12/22',
     ])
-    // 휴강 행이 seq를 하나 차지해 25행 — 마지막 회차(25)가 든 4번째 묶음 탭이 생긴다
-    expect(screen.getByRole('button', { name: /겨울 4/ })).toHaveTextContent('25~32회')
+    // 휴강 행이 seq를 하나 차지해 25행 — 마지막 행(seq 25)이 든 4번째 묶음 탭이 생긴다.
+    // 탭의 작은 글자는 seq가 아니라 그 묶음의 실제 회차(마지막 24회 하나)
+    expect(await screen.findByRole('button', { name: /겨울 4/ })).toHaveTextContent('24회')
+    expect(screen.getByRole('button', { name: /겨울 1/ })).toHaveTextContent('1~7회')
   })
 
   it('휴강에서 있던 메모를 비우면 빈 글자(메모 없음)로, 그대로면 note를 빼고 보낸다', async () => {

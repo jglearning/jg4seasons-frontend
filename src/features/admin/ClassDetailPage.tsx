@@ -24,7 +24,7 @@ import { useManager } from './useManager'
 import styles from './Admin.module.css'
 
 // A-01 반 상세(GET·PATCH /admin/classes/{id}, 가입 코드 재발급 ADM-03).
-// 권·개강일·요일은 바꿀 수 없다(서버가 400) — 보이기만. 바꿀 수 있는 칸은 바뀐 것만 보낸다
+// 권·개강일·요일·시작 회차는 바꿀 수 없다(서버가 400) — 보이기만. 바꿀 수 있는 칸은 바뀐 것만 보낸다
 const FIELDS = ['name', 'status', 'teacherIds']
 
 export function ClassDetailPage() {
@@ -66,6 +66,9 @@ function ClassBody({ data }: { data: AdminClass }) {
         <dd>{data.startDate}</dd>
         <dt>수업 요일</dt>
         <dd>{weekdaysText(data.weekdays)}</dd>
+        {/* 진도표 순서 번호(BE #173) — 보충 회차가 있는 권은 교재 번호와 달라 "Day n"으로 쓰지 않는다 */}
+        <dt>시작 회차</dt>
+        <dd>{data.startLessonNumber}번째 회차부터</dd>
       </dl>
       <AccessCode data={data} />
       <ClassForm data={data} />

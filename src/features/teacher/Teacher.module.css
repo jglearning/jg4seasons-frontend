@@ -200,6 +200,8 @@
 
 .tabRow .groups {
   flex: 1 1 300px;
+  /* 탭 높이 — 진도표를 받기 전 빈 자리 */
+  min-height: 48px;
 }
 
 .studentName {

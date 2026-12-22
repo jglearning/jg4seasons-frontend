@@ -36,7 +36,7 @@ describe('BookChecklist', () => {
     expect(box('전체 17권')).not.toBeChecked()
     expect(box('그린 세트')).not.toBeChecked()
     expect(screen.queryByRole('checkbox', { name: '블랙 세트' })).not.toBeInTheDocument()
-    expect(box('블랙 · 겨울 (K-B1)')).not.toBeChecked()
+    expect(box('블랙 · 새봄 (K-B1)')).not.toBeChecked()
   })
 
   it('세트 체크는 그 레벨 4권을 넣고, 다시 누르면 뺀다. 순서는 레벨·권 순', async () => {

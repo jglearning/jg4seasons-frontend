@@ -60,3 +60,19 @@ export function koreaShortDateTime(iso: string): string {
   const parts = koreaParts(iso)
   return `${Number(parts.month)}/${Number(parts.day)} ${parts.hour}:${parts.minute}`
 }
+
+/**
+ * 시작 회차 입력 글자 → 숫자(BE #173). 1 이상 정수만, 아니면 undefined.
+ * 상한(권의 회차 수)은 권마다 달라 서버가 본다
+ */
+export function parseStartLesson(text: string): number | undefined {
+  return /^0*[1-9]\d{0,3}$/.test(text.trim()) ? Number(text.trim()) : undefined
+}
+
+/**
+ * 보충 회차가 끼어 진도표 순서 번호가 교재의 Day 번호와 다른 권 — 지금은 블랙(K)뿐(BE ADR-27).
+ * 시작 회차 칸의 안내에만 쓴다(판정 아님). 권의 회차 목록 API가 생기면 번호 대신 회차를 고르게 바꾸고 지운다
+ */
+export function hasSupplementLessons(bookCode: string): boolean {
+  return bookCode.startsWith('K-')
+}

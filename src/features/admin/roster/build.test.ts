@@ -6,6 +6,7 @@ import {
   initialChoice,
   limitProblems,
   missingFields,
+  missingText,
   placeOf,
   toStudents,
   type ClassChoice,
@@ -103,6 +104,7 @@ const newChoice = (draft: Partial<ClassChoice['draft']> = {}): ClassChoice => ({
     name: '겨울 블루 B반',
     bookCode: 'L3-B1',
     startDate: '2026-12-08',
+    startLesson: '1',
     weekdays: [5, 1],
     teacherIds: [],
     ...draft,
@@ -117,6 +119,23 @@ describe('missingFields — 화면에서 먼저 막는 빈 칸', () => {
       '개강일',
       '요일',
     ])
+  })
+
+  it('새 반: 시작 회차는 1 이상 정수만(상한은 서버 검사) — 기존 반으로 넣을 때는 보지 않음', () => {
+    for (const ok of ['1', '7', '28', ' 07 ']) {
+      expect(missingFields(newChoice({ startLesson: ok }))).toEqual([])
+    }
+    for (const bad of ['', '0', '-1', '7.5', '1e2', '일곱']) {
+      expect(missingFields(newChoice({ startLesson: bad }))).toEqual(['시작 회차'])
+    }
+    expect(
+      missingFields({ ...newChoice({ startLesson: '' }), mode: 'existing', existingId: 3 }),
+    ).toEqual([])
+  })
+
+  it('안내 글의 조사는 마지막 이름의 받침에 맞춤', () => {
+    expect(missingText(['권', '개강일', '요일'])).toBe('권 · 개강일 · 요일을 정해 주세요')
+    expect(missingText(['권', '시작 회차'])).toBe('권 · 시작 회차를 정해 주세요')
   })
 
   it('기존 반: 반을 골라야 함', () => {
@@ -158,7 +177,7 @@ describe('buildRequest — 요청 본문', () => {
     }
     const choices = new Map<string, ClassChoice>([
       [a.key, { ...newChoice(), mode: 'existing', existingId: 7 }],
-      [b.key, newChoice({ name: ' 겨울 블루 B반 ', teacherIds: [4, 2] })],
+      [b.key, newChoice({ name: ' 겨울 블루 B반 ', teacherIds: [4, 2], startLesson: '7' })],
     ])
     expect(buildRequest([a, b], choices)).toEqual({
       classes: [
@@ -168,6 +187,7 @@ describe('buildRequest — 요청 본문', () => {
             name: '겨울 블루 B반',
             bookCode: 'L3-B1',
             startDate: '2026-12-08',
+            startLessonNumber: 7,
             weekdays: [1, 5],
             teacherIds: [2, 4],
           },
