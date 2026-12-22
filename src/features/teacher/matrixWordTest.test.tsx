@@ -224,7 +224,13 @@ describe('T-03 단어시험 탭 — 칸', () => {
           sessions: [
             {
               seq: 6,
-              lesson: { code: 'L2-B1-06', number: 6, title: 'Reading Day 6' },
+              lesson: {
+                code: 'L2-B1-06',
+                number: 6,
+                title: 'Reading Day 6',
+                module: 1,
+                groupLabel: '겨울 1',
+              },
               scheduledDate: '2026-12-22',
               status: 'scheduled',
               isCurrent: false,
