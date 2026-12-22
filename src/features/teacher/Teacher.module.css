@@ -204,6 +204,14 @@
   min-height: 48px;
 }
 
+/* 묶음 탭이 4개 이상일 때(휴강 후 밀기·28회차 권) 탭 수만큼 넓힌다.
+   116 = 교재 묶음 둘이 걸친 이름("겨울 2 · 겨울 3")이 한 줄에 들어가는 탭 폭.
+   기준 폭도 같이 — 영역 탭과 한 줄에 못 들어가면 줄어들지 않고 영역 탭이 아래로 */
+.tabRow .manyGroups {
+  flex-basis: calc(var(--tab-count) * 116px);
+  max-width: calc(var(--tab-count) * 116px);
+}
+
 .studentName {
   font-weight: 500;
 }
