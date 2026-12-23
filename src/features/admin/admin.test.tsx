@@ -184,7 +184,7 @@ describe('A-01 반 관리', () => {
     const before = screen.getByRole('combobox', { name: '시작 회차' })
     expect(before).toBeDisabled()
     expect(optionTexts(before)).toEqual(['권을 먼저 고르기'])
-    expect(screen.getByText('권·개강일·수업 요일·시작 회차는 만든 뒤 바꿀 수 없음')).toBeVisible()
+    expect(screen.getByText('권·개강일·시작 회차는 만든 뒤 바꿀 수 없음')).toBeVisible()
 
     await fillNewClass(user)
     const start = await startSelect()
