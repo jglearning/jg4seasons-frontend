@@ -111,6 +111,33 @@ describe('교사 반 관리', () => {
     ])
     expect(await screen.findByRole('table', { name: '반 목록' })).toHaveTextContent('만든 반 없음')
   })
+
+  it('반 상세: 담당 반의 수업 요일을 바꿀 수 있다(BE #182 — 관리자·담당 교사)', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12')
+    await screen.findByRole('heading', { name: '겨울 그린 A반' })
+
+    await user.click(screen.getByRole('button', { name: '요일 변경' }))
+    const panel = screen.getByRole('region', { name: '수업 요일 변경' })
+    await user.click(within(panel).getByRole('checkbox', { name: '토' }))
+    await user.type(within(panel).getByLabelText('기준 날짜'), '2026-12-23')
+    await user.click(within(panel).getByRole('button', { name: '변경' }))
+    await user.click(
+      within(screen.getByRole('group', { name: '요일 변경 확인' })).getByRole('button', {
+        name: '변경',
+      }),
+    )
+
+    expect(await screen.findByText(/수업 요일을 변경했습니다/)).toBeInTheDocument()
+    expect(sent).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/admin/classes/12/weekdays',
+        body: { weekdays: [2, 4], fromDate: '2026-12-23' },
+      },
+    ])
+    expect(screen.getByText('화·목')).toBeInTheDocument()
+  })
 })
 
 describe('교사 학생 명단', () => {

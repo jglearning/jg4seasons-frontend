@@ -39,6 +39,16 @@ export function regenerateAccessCode(id: number) {
   )
 }
 
+export type ClassWeekdays = Schemas['ClassWeekdaysRequest']
+
+/**
+ * 수업 요일 변경(BE #182). 서버가 기준 날짜(`fromDate`)부터의 수업 행을 새 요일로 다시 놓는다.
+ * 응답은 반 정보뿐 — 바뀐 진도표는 그 반의 교사 쿼리를 무효화해 다시 받는다
+ */
+export function changeWeekdays(id: number, body: ClassWeekdays) {
+  return unwrap(api.PUT('/api/v1/admin/classes/{id}/weekdays', { params: { path: { id } }, body }))
+}
+
 export type AdminClass = Awaited<ReturnType<typeof createClass>>
 export type ClassStatus = AdminClass['status']
 

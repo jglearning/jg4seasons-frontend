@@ -430,6 +430,176 @@ describe('A-01 반 관리', () => {
       { method: 'POST', path: '/api/v1/admin/classes/12/access-code/regenerate', body: null },
     ])
   })
+
+  // 겨울 그린 A반(12): 화·목·토, 개강 2026-12-10
+  const weekdaysPanel = () => screen.getByRole('region', { name: '수업 요일 변경' })
+  const dayBox = (name: string) =>
+    within(screen.getByRole('group', { name: '새 수업 요일' })).getByRole('checkbox', { name })
+  const weekdaysProblem = (status: number, body: object) =>
+    http.put('*/api/v1/admin/classes/:id/weekdays', () =>
+      HttpResponse.json(
+        { status, ...body },
+        { status, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    )
+
+  async function openWeekdays(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole('heading', { name: '겨울 그린 A반' })
+    await user.click(screen.getByRole('button', { name: '요일 변경' }))
+  }
+
+  it('수업 요일 변경(BE #182): 요일·기준 날짜를 고르고 한 번 더 눌러 보냄 — weekdays 오름차순, 요일 표시가 바뀌고 이 반 진도표를 다시 받게 함', async () => {
+    const user = userEvent.setup()
+    const { client } = renderAt('/admin/classes/12')
+    client.setQueryData(['teacher', 'classes', 12, 'sessions'], { items: [] })
+    client.setQueryData(['teacher', 'classes', 13, 'sessions'], { items: [] })
+    await openWeekdays(user)
+
+    // 초깃값은 지금 요일, 기준 날짜는 빈 값(오늘을 채우지 않는다)
+    expect(dayBox('화')).toBeChecked()
+    expect(dayBox('목')).toBeChecked()
+    expect(dayBox('토')).toBeChecked()
+    const date = screen.getByLabelText('기준 날짜')
+    expect(date).toHaveValue('')
+    expect(date).toHaveAttribute('min', '2026-12-10')
+    expect(date).toHaveAccessibleDescription(
+      '이 날짜의 수업부터 새 요일로 옮깁니다. 그 전 수업과 휴강은 그대로입니다',
+    )
+
+    for (const day of ['화', '목', '토', '금', '수']) await user.click(dayBox(day))
+    await user.type(date, '2026-12-23')
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+
+    const confirm = screen.getByRole('group', { name: '요일 변경 확인' })
+    expect(confirm).toHaveTextContent(
+      '새 수업 요일 수·금, 12/23 (수) 수업부터 진도표 날짜가 바뀝니다',
+    )
+    expect(sent).toEqual([])
+    await user.click(within(confirm).getByRole('button', { name: '변경' }))
+
+    const done = await screen.findByRole('status')
+    expect(done).toHaveTextContent(
+      '수업 요일을 변경했습니다. 바뀐 수업 날짜는 진도표에서 확인할 수 있습니다',
+    )
+    expect(done).toHaveFocus()
+    expect(within(done).getByRole('link', { name: '진도표' })).toHaveAttribute(
+      'href',
+      '/teacher/classes/12/sessions',
+    )
+    expect(sent).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/admin/classes/12/weekdays',
+        body: { weekdays: [3, 5], fromDate: '2026-12-23' },
+      },
+    ])
+    expect(screen.getByText('수·금')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '수업 요일 변경' })).not.toBeInTheDocument()
+    // 응답에는 반 정보만 — 이 반의 교사 쿼리(진도표·매트릭스)만 낡은 것으로
+    expect(client.getQueryState(['teacher', 'classes', 12, 'sessions'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['teacher', 'classes', 13, 'sessions'])?.isInvalidated).toBe(false)
+  })
+
+  it('수업 요일 변경: 기준 날짜가 비었거나 요일을 다 지우면 보내지 않고 그 칸에 안내, 확인에서 다시 고르기·취소는 요청 없음', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12')
+    await openWeekdays(user)
+    const date = screen.getByLabelText('기준 날짜')
+
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+    expect(date).toHaveAccessibleDescription(/기준 날짜를 골라 주세요/)
+    expect(screen.queryByRole('group', { name: '요일 변경 확인' })).not.toBeInTheDocument()
+
+    await user.type(date, '2026-12-23')
+    for (const day of ['화', '목', '토']) await user.click(dayBox(day))
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+    expect(screen.getByRole('group', { name: '새 수업 요일' })).toHaveAccessibleDescription(
+      '수업 요일을 하나 이상 골라 주세요',
+    )
+    expect(screen.queryByRole('group', { name: '요일 변경 확인' })).not.toBeInTheDocument()
+
+    await user.click(dayBox('월'))
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+    await user.click(
+      within(screen.getByRole('group', { name: '요일 변경 확인' })).getByRole('button', {
+        name: '다시 고르기',
+      }),
+    )
+    // 확인 중 칸을 고쳐도 확인은 처음부터
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+    await user.click(dayBox('수'))
+    expect(screen.queryByRole('group', { name: '요일 변경 확인' })).not.toBeInTheDocument()
+
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '취소' }))
+    expect(sent).toEqual([])
+    expect(screen.queryByRole('region', { name: '수업 요일 변경' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '요일 변경' })).toHaveFocus()
+    expect(screen.getByText('화·목·토')).toBeInTheDocument()
+  })
+
+  it('수업 요일 변경: 반 시작일 전 날짜는 서버 문구를 날짜 칸 아래에 — 칸은 열린 채, 요일은 그대로', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12')
+    await openWeekdays(user)
+    const date = screen.getByLabelText('기준 날짜')
+
+    await user.type(date, '2026-12-01')
+    await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+    await user.click(
+      within(screen.getByRole('group', { name: '요일 변경 확인' })).getByRole('button', {
+        name: '변경',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(date).toHaveAccessibleDescription(
+        /기준 날짜는 반 시작일\(2026-12-10\)보다 앞일 수 없어요/,
+      ),
+    )
+    expect(date).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByText('화·목·토')).toBeInTheDocument()
+    // 날짜를 고치면 서버 문구는 지운다
+    await user.clear(date)
+    await user.type(date, '2026-12-23')
+    expect(date).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('수업 요일 변경: 요일 값 오류(weekdays[n])는 요일 칸에, 사용 기간 밖(403)은 칸 아래 서버 문구', async () => {
+    const user = userEvent.setup()
+    server.use(
+      weekdaysProblem(400, {
+        code: 'VALIDATION',
+        title: '입력값을 확인해 주세요',
+        errors: [{ field: 'weekdays[1]', message: '요일은 1(월)~7(일)' }],
+      }),
+    )
+    renderAt('/admin/classes/12')
+    await openWeekdays(user)
+    const send = async () => {
+      await user.click(within(weekdaysPanel()).getByRole('button', { name: '변경' }))
+      await user.click(
+        within(screen.getByRole('group', { name: '요일 변경 확인' })).getByRole('button', {
+          name: '변경',
+        }),
+      )
+    }
+    await user.type(screen.getByLabelText('기준 날짜'), '2026-12-23')
+    await send()
+
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: '새 수업 요일' })).toHaveAccessibleDescription(
+        '요일은 1(월)~7(일)',
+      ),
+    )
+    expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
+
+    server.use(weekdaysProblem(403, { code: 'LICENSE_INACTIVE', title: '사용 기간이 아니에요' }))
+    await send()
+    expect(await within(weekdaysPanel()).findByText('사용 기간이 아니에요')).toBeInTheDocument()
+    expect(screen.getByText('화·목·토')).toBeInTheDocument()
+  })
 })
 
 // A-05 교재 사용권(#66, BE #48 7.5) — 보기만. 값은 서버 그대로(상태·남은 날·학생 수)

@@ -107,6 +107,28 @@
   margin: 0;
 }
 
+/* 값 옆에 버튼이 붙는 줄(수업 요일 · 요일 변경) — 이름(dt)은 값 글자 줄에 맞춘다 */
+.facts:has(.factAction) {
+  align-items: baseline;
+}
+
+.factAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* 반 상세의 확인 칸 — 아래 가입 코드·반 정보 수정과 같은 폭(.section) */
+.panelNarrow {
+  max-width: 560px;
+}
+
+/* 확인 칸(.panel) 안의 폼 — 칸의 세로 흐름·간격을 그대로 쓴다 */
+.panelForm {
+  display: contents;
+}
+
 .section {
   margin: 0 0 var(--space-6);
   max-width: 560px;
@@ -213,6 +235,11 @@
 .done {
   margin: 0 0 var(--space-4);
   font-size: 14px;
+}
+
+/* 완료 알림 안의 링크(요일 변경 뒤 진도표) — 방문 뒤에도 글자색 그대로, 밑줄로 구분 */
+.done a {
+  color: var(--ink);
 }
 
 /* A-02 학생 찾기(ADM-05) — 이름 칸 + 찾기 버튼 한 줄, 결과 표는 아래 반 고르기 표와 같은 폭 */
