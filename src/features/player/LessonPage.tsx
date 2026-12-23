@@ -39,6 +39,7 @@ import {
 } from './player'
 import { heardAmountMs } from './heardAmount'
 import { LessonComplete } from './LessonComplete'
+import { bookNumberOf } from './bookNumber'
 import { PlayerProvider } from './PlayerProvider'
 import { heardSentences } from './sentenceSync'
 import { useSentenceSync } from './useSentenceSync'
@@ -278,7 +279,9 @@ function LessonBody({
             {passage.title}
           </h2>
           <p className={styles.guide}>
-            <BookOpen size={20} strokeWidth={2} aria-hidden />책 {passage.no}번 지문을 펴고 들어요
+            {/* 책 번호는 제목이 `교재 n번`이면 그 n(네이비는 지문 순서와 교재 번호가 다르다, #289), 아니면 지문 번호 */}
+            <BookOpen size={20} strokeWidth={2} aria-hidden />책{' '}
+            {bookNumberOf(passage.title) ?? passage.no}번 지문을 펴고 들어요
           </p>
 
           <div className={styles.center}>
