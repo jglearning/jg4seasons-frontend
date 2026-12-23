@@ -39,7 +39,7 @@ import {
 } from './player'
 import { heardAmountMs } from './heardAmount'
 import { LessonComplete } from './LessonComplete'
-import { bookNumberOf } from './bookNumber'
+import { bookNumberOf, bookOrder } from './bookNumber'
 import { PlayerProvider } from './PlayerProvider'
 import { heardSentences } from './sentenceSync'
 import { useSentenceSync } from './useSentenceSync'
@@ -143,8 +143,11 @@ function LessonBody({
 }) {
   const player = usePlayer()
   const studentName = useQuery(meQuery).data?.name
-  const [selectedNo, setSelectedNo] = useState(() => firstUnfinished(data))
-  const passage = data.passages.find((p) => p.no === selectedNo) ?? data.passages[0]
+  // 그리는 순서와 보이는 숫자(책 순서 회차는 교재 번호 순, #291). 지문을 가리키는 열쇠는 계속 `no`
+  const { passages: ordered, numberOf } = bookOrder(data.passages)
+  const [selectedNo, setSelectedNo] = useState(() => firstUnfinished(ordered))
+  const passage = ordered.find((p) => p.no === selectedNo) ?? ordered[0]
+  const passageNumber = numberOf(passage.no)
   const [nudge, setNudge] = useState<Nudge | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [reviewShown, setReviewShown] = useState(false)
@@ -184,7 +187,7 @@ function LessonBody({
     const target = data.passages.find((p) => p.no === selectedNo)
     const next = target ? voiceOf(target, variant) : undefined
     if (target === undefined || next === undefined) return
-    load(passageSource(target, next))
+    load(passageSource(next, numberOf(target.no)))
     // 화면을 열 때 한 번만(지문을 바꾸면 selectPassage, 음성을 바꾸면 selectVariant가 올린다)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -199,7 +202,7 @@ function LessonBody({
     const target = data.passages.find((p) => p.no === no)
     const voice = target ? voiceOf(target, variant) : undefined
     if (target !== undefined && voice !== undefined) {
-      load(passageSource(target, voice), { play: player.playing })
+      load(passageSource(voice, numberOf(no)), { play: player.playing })
     }
     setSelectedNo(no)
   }
@@ -212,7 +215,7 @@ function LessonBody({
     setVariant(next)
     const target = voiceOf(passage, next)
     if (target === undefined || target.trackId === speed?.trackId) return
-    load(passageSource(passage, target), {
+    load(passageSource(target, passageNumber), {
       atMs: started && speed ? mapPosition(speed, target, positionMs) : 0,
       play: player.playing,
     })
@@ -224,9 +227,10 @@ function LessonBody({
     if (!player.playing) player.play()
   }
 
-  const next = data.passages.find((p) => p.no === selectedNo + 1)
+  // 다음 지문은 그리는 순서의 다음 칸(`no + 1`이 아니다 — 책 순서 회차는 순서가 다르다)
+  const next = ordered[ordered.indexOf(passage) + 1]
   const done = passage.completed
-  const unfinished = data.passages.filter((p) => !p.completed)
+  const unfinished = ordered.filter((p) => !p.completed)
   const allDone = unfinished.length === 0
 
   function goNext() {
@@ -252,12 +256,12 @@ function LessonBody({
         />
 
         <PassageTabs
-          tabs={data.passages.map((p) => ({ no: p.no, done: p.completed }))}
-          selected={selectedNo}
+          tabs={ordered.map((p) => ({ no: p.no, done: p.completed, label: numberOf(p.no) }))}
+          selected={passage.no}
           onSelect={selectPassage}
         />
 
-        <section className={styles.card} aria-label={`지문 ${passage.no} 듣기`}>
+        <section className={styles.card} aria-label={`지문 ${passageNumber} 듣기`}>
           <div className={styles.cardTop}>
             <VoiceButton
               label={voiceLong(variant).label}
@@ -273,7 +277,7 @@ function LessonBody({
           </div>
 
           <p className={styles.eyebrow}>
-            지문 {passage.no} · {clock(speed?.durationMs ?? 0)}
+            지문 {passageNumber} · {clock(speed?.durationMs ?? 0)}
           </p>
           <h2 className={styles.passageTitle} lang="en">
             {passage.title}
@@ -405,6 +409,7 @@ function LessonBody({
         {nudge === 'next' && next ? (
           <NextNudge
             passage={passage}
+            number={passageNumber}
             voice={speed}
             player={player}
             onStay={(index) => {
@@ -418,7 +423,7 @@ function LessonBody({
         ) : nudge === 'words' && !allDone ? (
           <NudgeCard
             title="아직 완료 안 된 지문이 있어요"
-            body={`완료 안 된 지문: ${unfinished.map((p) => p.no).join(', ')} · 음성을 바꿔 들어도 이어서 세요`}
+            body={`완료 안 된 지문: ${unfinished.map((p) => numberOf(p.no)).join(', ')} · 음성을 바꿔 들어도 이어서 세요`}
             primary={{ label: '마저 듣기', onClick: () => selectPassage(unfinished[0].no) }}
             secondary={{ label: '그래도 단어로', to: wordsTo }}
           />
@@ -537,12 +542,15 @@ function LessonHead({ title, summary, name }: { title: string; summary?: string;
  */
 function NextNudge({
   passage,
+  number,
   voice,
   player,
   onStay,
   onGo,
 }: {
   passage: Passage
+  /** 보이는 지문 숫자(책 순서 회차는 교재 번호) */
+  number: number
   /** 지금 듣는 음성(지문에 음성이 없으면 undefined) */
   voice: Voice | undefined
   player: PlayerValue
@@ -558,7 +566,7 @@ function NextNudge({
   const heardText = `들은 구간 ${percent(passage.coverage)}`
   return (
     <NudgeCard
-      title={`지문 ${passage.no}${objectParticle(passage.no)} 아직 다 안 들었어요`}
+      title={`지문 ${number}${objectParticle(number)} 아직 다 안 들었어요`}
       body={
         voice === undefined || voice.timings.length === 0
           ? // 문장 시각이 없으면 안 들은 문장을 셀 수 없다
@@ -704,8 +712,8 @@ const PLAYER_ERROR: Record<NonNullable<PlayerValue['error']>, string> = {
 }
 
 /** 처음 고를 지문: 서버가 완료라고 하지 않은 첫 지문 */
-function firstUnfinished(data: LessonDetail): number {
-  return data.passages.find((p) => !p.completed)?.no ?? data.passages[0]?.no ?? 1
+function firstUnfinished(ordered: Passage[]): number {
+  return ordered.find((p) => !p.completed)?.no ?? ordered[0]?.no ?? 1
 }
 
 /** 고른 음성의 트랙, 이 지문에 없으면 첫 트랙 */
@@ -753,9 +761,10 @@ function clock(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function passageSource(passage: Passage, speed: Voice): Source {
+/** `number`는 보이는 지문 숫자 — Source의 `passageNo`는 잠금 화면 제목("지문 3")에만 쓰인다. 트랙을 가리키는 것은 `trackId` */
+function passageSource(speed: Voice, number: number): Source {
   return {
-    passageNo: passage.no,
+    passageNo: number,
     variant: speed.variant,
     trackId: speed.trackId,
     audioUrl: speed.audioUrl,

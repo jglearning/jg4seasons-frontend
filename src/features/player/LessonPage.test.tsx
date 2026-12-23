@@ -643,22 +643,150 @@ describe('듣기 카드 · 복습 줄(v0.2)', () => {
     expect(screen.queryByText(/복습은 지문/)).not.toBeInTheDocument()
   })
 
-  it('제목이 "교재 n번"이면 안내의 책 번호는 교재 번호 — 지문 2 = 교재 1번(#289), 작은 줄은 지문 순서 그대로', async () => {
-    const user = userEvent.setup()
-    renderLesson(LESSON_MOCK.bookCode)
-    await screen.findByRole('heading', { name: 'Reading Day 2' })
+  describe('책 순서 회차(#291) — 모든 제목이 "교재 n번": 단추·다음 지문·안내를 교재 번호로', () => {
+    /**
+     * 목 `L2-B1-02`: 지문 no 1~6 = 교재 3·1·2·4·5·6번. 완료를 no 2·4만으로 —
+     * 교재 순서로는 1번 완료, 2번(no 3) 아직, 3번(no 1) 아직, 4번 완료, 5·6번 아직.
+     * 받은 순서(no)의 첫 미완료는 no 1(교재 3번), 책 순서의 첫 미완료는 교재 2번(no 3) — 둘이 갈린다
+     */
+    function bookLessonMock(edit?: (detail: ReturnType<typeof buildLessonDetail>) => void) {
+      server.use(
+        http.get('*/api/v1/student/lessons/:code', () => {
+          const detail = buildLessonDetail(LESSON_MOCK.bookCode)
+          for (const p of detail.passages) {
+            p.completed = p.no === 2 || p.no === 4
+            p.coverage = p.completed ? 1 : 0
+          }
+          detail.completion = { ...detail.completion, passagesDone: 2, passagesTotal: 6 }
+          edit?.(detail)
+          return HttpResponse.json(detail)
+        }),
+      )
+    }
+    const tabNames = () =>
+      within(screen.getByRole('navigation', { name: '지문 고르기' }))
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label'))
+    const srcOf = (no: number) => `/mock-audio/${LESSON_MOCK.durationMs(no, 'us_w')}.wav`
 
-    // 처음 지문은 5(아직 완료 안 된 첫 지문) — 교재 번호도 5라 숫자가 같다
-    await user.click(screen.getByRole('button', { name: /^지문 2/ }))
-    expect(LESSON_MOCK.bookNumber(2)).toBe(1)
-    expect(player()).toHaveTextContent('지문 2 · ')
-    expect(within(player()).getByRole('heading', { name: '교재 1번' })).toBeInTheDocument()
-    expect(player()).toHaveTextContent('책 1번 지문을 펴고 들어요')
-    expect(player()).not.toHaveTextContent('책 2번')
+    async function renderBook() {
+      renderLesson(LESSON_MOCK.bookCode)
+      await screen.findByRole('heading', { name: 'Reading Day 2' })
+    }
 
-    await user.click(screen.getByRole('button', { name: /^지문 1/ }))
-    expect(player()).toHaveTextContent('지문 1 · ')
-    expect(player()).toHaveTextContent('책 3번 지문을 펴고 들어요')
+    it('단추는 교재 번호 순서·숫자, 완료 표시는 그 지문의 단추에, 처음 고르는 지문은 책 순서의 첫 미완료', async () => {
+      bookLessonMock()
+      await renderBook()
+
+      expect(tabNames()).toEqual([
+        '지문 1 완료', // no 2
+        '지문 2 듣는 중', // no 3 — 책 순서의 첫 미완료(받은 순서였다면 no 1 = 교재 3번)
+        '지문 3 아직 안 들음', // no 1
+        '지문 4 완료',
+        '지문 5 아직 안 들음',
+        '지문 6 아직 안 들음',
+      ])
+      expect(player()).toHaveAccessibleName('지문 2 듣기')
+      expect(player()).toHaveTextContent('지문 2 · ')
+      expect(within(player()).getByRole('heading', { name: '교재 2번' })).toBeInTheDocument()
+      expect(player()).toHaveTextContent('책 2번 지문을 펴고 들어요')
+      // 올라간 음원은 그 지문(no 3)의 것 — 가리키는 열쇠는 no 그대로
+      expect(audio().getAttribute('src')).toBe(srcOf(3))
+    })
+
+    it('단추를 누르면 그 교재 번호의 지문 — 지문 3 = 교재 3번(no 1)', async () => {
+      bookLessonMock()
+      const user = userEvent.setup()
+      await renderBook()
+
+      await user.click(screen.getByRole('button', { name: '지문 3 아직 안 들음' }))
+      expect(within(player()).getByRole('heading', { name: '교재 3번' })).toBeInTheDocument()
+      expect(player()).toHaveTextContent('지문 3 · ')
+      expect(player()).toHaveTextContent('책 3번 지문을 펴고 들어요')
+      expect(audio().getAttribute('src')).toBe(srcOf(1))
+      expect(screen.getByRole('button', { name: '지문 3 듣는 중' })).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: '지문 1 완료' }))
+      expect(within(player()).getByRole('heading', { name: '교재 1번' })).toBeInTheDocument()
+      expect(audio().getAttribute('src')).toBe(srcOf(2))
+    })
+
+    it('"다음 지문"은 책 순서의 다음 — 안내 카드 번호도 교재 번호, 마지막은 교재 6번', async () => {
+      bookLessonMock()
+      const user = userEvent.setup()
+      await renderBook()
+
+      // 교재 2번(no 3)은 미완료 — 안내 카드
+      await user.click(screen.getByRole('button', { name: '다음 지문' }))
+      expect(nudge()).toHaveTextContent('지문 2를 아직 다 안 들었어요')
+      await user.click(
+        within(nudge() as HTMLElement).getByRole('button', { name: '그냥 넘어가기' }),
+      )
+      // no 3 다음은 no 4가 아니라 교재 3번(no 1)
+      expect(within(player()).getByRole('heading', { name: '교재 3번' })).toBeInTheDocument()
+      expect(audio().getAttribute('src')).toBe(srcOf(1))
+
+      // 완료한 교재 1번(no 2)에서는 바로 교재 2번(no 3)으로
+      await user.click(screen.getByRole('button', { name: '지문 1 완료' }))
+      await user.click(screen.getByRole('button', { name: '다음 지문' }))
+      expect(nudge()).not.toBeInTheDocument()
+      expect(within(player()).getByRole('heading', { name: '교재 2번' })).toBeInTheDocument()
+
+      // 마지막(교재 6번)에서는 단어 버튼, 완료 안 된 지문도 교재 번호로
+      await user.click(screen.getByRole('button', { name: '지문 6 아직 안 들음' }))
+      expect(screen.queryByRole('button', { name: '다음 지문' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('link', { name: /^오늘 단어/ }))
+      expect(nudge()).toHaveTextContent('완료 안 된 지문: 2, 3, 5, 6 · ')
+      await user.click(within(nudge() as HTMLElement).getByRole('button', { name: '마저 듣기' }))
+      expect(within(player()).getByRole('heading', { name: '교재 2번' })).toBeInTheDocument()
+    })
+
+    it('교재 번호가 마지막인 지문이 받은 순서로는 가운데여도 그 지문이 마지막(다음 지문 없음)', async () => {
+      // no 3을 교재 9번으로 — 책 순서: 1·3·4·5·6·9
+      bookLessonMock((detail) => {
+        detail.passages[2].title = '교재 9번'
+      })
+      const user = userEvent.setup()
+      await renderBook()
+
+      expect(tabNames().map((n) => n?.split(' ')[1])).toEqual(['1', '3', '4', '5', '6', '9'])
+      await user.click(screen.getByRole('button', { name: /^지문 9 / }))
+      expect(audio().getAttribute('src')).toBe(srcOf(3))
+      expect(screen.queryByRole('button', { name: '다음 지문' })).not.toBeInTheDocument()
+    })
+
+    it('일부만 "교재 n번"이면 받은 순서·지문 번호 그대로, 안내의 책 번호만 제목에서(#289)', async () => {
+      bookLessonMock((detail) => {
+        detail.passages[5].title = 'Extra Reading'
+      })
+      const user = userEvent.setup()
+      await renderBook()
+
+      expect(tabNames()).toEqual([
+        '지문 1 듣는 중', // no 1(교재 3번) — 받은 순서의 첫 미완료
+        '지문 2 완료',
+        '지문 3 아직 안 들음',
+        '지문 4 완료',
+        '지문 5 아직 안 들음',
+        '지문 6 아직 안 들음',
+      ])
+      expect(player()).toHaveTextContent('지문 1 · ')
+      expect(within(player()).getByRole('heading', { name: '교재 3번' })).toBeInTheDocument()
+      expect(player()).toHaveTextContent('책 3번 지문을 펴고 들어요')
+      await user.click(screen.getByRole('button', { name: '지문 6 아직 안 들음' }))
+      expect(player()).toHaveTextContent('책 6번 지문을 펴고 들어요')
+    })
+
+    it('교재 번호가 겹치면 받은 순서·지문 번호 그대로', async () => {
+      bookLessonMock((detail) => {
+        detail.passages[1].title = '교재 3번' // no 1과 같은 번호
+      })
+      await renderBook()
+
+      expect(tabNames()?.[0]).toBe('지문 1 듣는 중')
+      expect(tabNames()?.[1]).toBe('지문 2 완료')
+      expect(player()).toHaveTextContent('지문 1 · ')
+    })
   })
 
   it('일반 제목이면 안내의 책 번호는 지문 번호', async () => {
@@ -1863,6 +1991,37 @@ describe('소리가 안 날 때 · 잠금화면', () => {
     expect(session.metadata).toMatchObject({ title: 'Reading Day 5 · 지문 5 · 미국 여 · 1.2×' })
     await chooseVoice(user, '영국 여성')
     expect(session.metadata).toMatchObject({ title: 'Reading Day 5 · 지문 5 · 영국 여 · 1.2×' })
+  })
+
+  it('Media Session: 책 순서 회차는 제목의 지문 숫자도 교재 번호(#291) — 처음·지문 바꿈·음성 바꿈', async () => {
+    const session = { metadata: null as unknown, playbackState: 'none', setActionHandler: () => {} }
+    Object.defineProperty(navigator, 'mediaSession', { value: session, configurable: true })
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        title: string
+        constructor(init: { title: string }) {
+          this.title = init.title
+        }
+      },
+    )
+    // 아무 지문도 완료 전 — 처음 고르는 지문은 교재 1번(no 2)
+    server.use(
+      http.get('*/api/v1/student/lessons/:code', () => {
+        const detail = buildLessonDetail(LESSON_MOCK.bookCode)
+        for (const p of detail.passages) p.completed = false
+        return HttpResponse.json(detail)
+      }),
+    )
+    const user = userEvent.setup()
+    renderLesson(LESSON_MOCK.bookCode)
+    await screen.findByRole('heading', { name: 'Reading Day 2' })
+
+    expect(session.metadata).toMatchObject({ title: 'Reading Day 2 · 지문 1 · 미국 여 · 1.0×' })
+    await user.click(screen.getByRole('button', { name: /^지문 3 / })) // no 1
+    expect(session.metadata).toMatchObject({ title: 'Reading Day 2 · 지문 3 · 미국 여 · 1.0×' })
+    await chooseVoice(user, '영국 여성')
+    expect(session.metadata).toMatchObject({ title: 'Reading Day 2 · 지문 3 · 영국 여 · 1.0×' })
   })
 })
 

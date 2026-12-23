@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { House, LayoutGrid, Lock } from 'lucide-react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -354,6 +354,26 @@ describe('PassageTabs', () => {
     expect(within(nav).getAllByRole('button')).toHaveLength(12)
     rerender(<PassageTabs tabs={tabs(1)} selected={1} onSelect={() => {}} />)
     expect(within(nav).getAllByRole('button')).toHaveLength(1)
+  })
+
+  it('label이 있으면 보이는 숫자·읽는 이름은 label, 고르기·선택은 no(#291)', () => {
+    const onSelect = vi.fn()
+    render(
+      <PassageTabs
+        tabs={[
+          { no: 2, done: true, label: 1 },
+          { no: 1, done: false, label: 3 },
+        ]}
+        selected={1}
+        onSelect={onSelect}
+      />,
+    )
+    const buttons = screen.getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['1', '3'])
+    expect(buttons[0]).toHaveAccessibleName('지문 1 완료')
+    expect(buttons[1]).toHaveAccessibleName('지문 3 듣는 중')
+    fireEvent.click(buttons[0])
+    expect(onSelect).toHaveBeenCalledWith(2)
   })
 
   it('완료로 바뀐 지문만 한 번 커졌다 돌아온다(처음부터 완료였던 지문은 아님)', () => {
