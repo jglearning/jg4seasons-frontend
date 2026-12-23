@@ -149,10 +149,13 @@ function LessonBody({
   const [reviewShown, setReviewShown] = useState(false)
   /** 들은 구간 바를 끄는 중인 위치 — 손을 떼기 전까지 시간 글자만 따라간다 */
   const [dragMs, setDragMs] = useState<number | null>(null)
-  // 복습은 회차의 지문을 다 들었을 때만(서버 값 — 클라이언트가 세지 않는다)
+  // 복습은 회차를 완료했을 때(서버 판정 — 클라이언트가 세지 않는다).
+  // 완료는 한 번 되면 유지되고 수는 사실대로 다시 세므로, 지문이 늘면 completed인데 1 / 12가 온다(#286) — 열고 닫는 것은 상태로.
+  // 수가 같은 경우도 남긴다: 마지막 지문을 들은 직후처럼 상태와 수가 함께 오는 지금 동작 그대로
   const reviewOpen =
-    data.completion.passagesTotal > 0 &&
-    data.completion.passagesDone === data.completion.passagesTotal
+    data.completion.status === 'completed' ||
+    (data.completion.passagesTotal > 0 &&
+      data.completion.passagesDone === data.completion.passagesTotal)
   const listRef = useRef<HTMLOListElement>(null)
 
   // 고른 음성이 이 지문에 없으면 첫 음성으로 듣는다(버튼 글자는 고른 음성 그대로 — 지시문 §2.4)
