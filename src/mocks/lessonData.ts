@@ -259,6 +259,9 @@ function passageSummary(
 // ── 응답 만들기 ──
 const variantIndex = (variant: Variant) => VARIANTS.findIndex((v) => v.variant === variant)
 
+/** 교재 번호를 쓰는 목 회차의 지문 순서별 교재 번호(운영 중이던 지문 뒤에 더해 순서가 어긋난 꼴) */
+const BOOK_NUMBERS = [3, 1, 2, 4, 5, 6]
+
 export const LESSON_MOCK = {
   code: 'L2-B1-05',
   number: 5,
@@ -266,6 +269,10 @@ export const LESSON_MOCK = {
   openCodes: ['L2-B1-01', 'L2-B1-02', 'L2-B1-03', 'L2-B1-04', 'L2-B1-05'],
   /** 완료한 뒤 지문이 늘어난 회차(#286) — 상세가 completed인데 들은 수는 전체보다 적다 */
   grownCode: 'L2-B1-01',
+  /** 제목이 `교재 n번`이고 지문 번호와 교재 번호가 다른 회차(#289, 네이비 꼴) */
+  bookCode: 'L2-B1-02',
+  /** bookCode 회차에서 지문 no의 교재 번호 — 지문 1 = 교재 3번, 지문 2 = 교재 1번 … */
+  bookNumber: (no: number) => BOOK_NUMBERS[no - 1],
   level: { code: 'L2', nameKo: '그린', colorHex: '#1F7A4F' },
   title: (no: number) => PASSAGES[no - 1].title,
   sentence: (no: number, s: number) => PASSAGES[no - 1].sentences[s - 1][0],
@@ -301,7 +308,7 @@ export function buildLessonDetail(code: string): Detail {
     })
     return {
       no,
-      title: passage.title,
+      title: code === LESSON_MOCK.bookCode ? `교재 ${BOOK_NUMBERS[p]}번` : passage.title,
       wordCount: passage.sentences.reduce((sum, [text]) => sum + text.split(/\s+/).length, 0),
       sentences: passage.sentences.map(([text], s) => ({ no: s + 1, text, speaker: null })),
       ...(no === MIXED_PASSAGE ? { coverage: 1, completed: true } : passageSummary(voices)),
