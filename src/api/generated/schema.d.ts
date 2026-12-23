@@ -64,7 +64,7 @@ export interface paths {
         head?: never;
         /**
          * 반 변경
-         * @description 빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요
+         * @description 빠진 칸은 그대로. 권·개강일·시작 회차는 바꿀 수 없음(새 반으로), 요일은 수업 요일 변경으로. active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요
          */
         patch: operations["updateClass"];
         trace?: never;
@@ -147,6 +147,26 @@ export interface paths {
          * @description 명단·카드가 새어 나갔을 때 반 단위로 옛 코드를 무효로 하는 용도(두고 온 카드 다시 인쇄는 카드 보기). 그 반 현재 소속 학생만 — 하나라도 아니면 404이고 아무도 바꾸지 않는다. 같은 id는 한 번(첫 순서), 응답은 요청 순서. 옛 코드는 바로 못 쓰고 그 학생들의 로그인 유지(refresh)가 모두 끊긴다. 학생마다 감사 로그. 교사는 진행 중 담당 반만(그 밖 404). X-CSRF 필요
          */
         post: operations["regeneratePersonalCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/classes/{id}/weekdays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 수업 요일 변경
+         * @description 요일을 바꾸고, 수업일이 fromDate 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에 다시 놓는다(첫 행 = fromDate부터 가장 이른 새 요일). fromDate 전 행과 휴강 행은 그대로이고 휴강 날짜는 건너뜀, seq는 날짜 순으로 다시 매김. 같은 요일을 보내도 같은 규칙으로 다시 놓는다(행마다 옮긴 날짜는 요일대로 돌아감). 응답은 반 변경과 같은 모양. 400 VALIDATION(요일이 비었거나 1~7 밖·겹침, fromDate 없음·반 시작일 전), 403 LICENSE_INACTIVE(그 권 사용 기간 밖), 다른 학원 반은 404, 교사는 담당 아닌 반도 404 — 모두 아무것도 바꾸지 않음. 감사 로그에 남는다(바뀐 것이 없으면 남지 않음). X-CSRF 필요
+         */
+        put: operations["changeWeekdays"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1626,6 +1646,22 @@ export interface components {
             status?: "active" | "finished" | "archived";
             /** @description 담당 교사 id 전체(교체). 빈 배열이면 모두 해제. 새로 넣는 교사는 그 학원의 활성 교사·관리자만(아니면 404), 이미 이 반 담당인 교사는 비활성이어도 그대로 둘 수 있음 */
             teacherIds?: number[];
+        };
+        ClassWeekdaysRequest: {
+            /**
+             * Format: date
+             * @description 기준 날짜(학원 달력). 수업일이 이 날짜 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에 다시 놓는다 — 첫 행은 이 날짜부터 가장 이른 새 요일. 이 날짜 전 행은 그대로. 반 시작일보다 앞이면 400. 요일 값 자체는 이 날짜와 무관하게 바로 바뀐다 — 미래 날짜를 주면 그 전 수업의 뒤로 밀기도 새 요일로 계산된다
+             * @example 2026-11-11
+             */
+            fromDate: string;
+            /**
+             * @description 새 수업 요일 전체. 1(월)~7(일), 1개 이상, 겹치면 400. 지금과 같은 요일을 보내도 된다
+             * @example [
+             *       3,
+             *       5
+             *     ]
+             */
+            weekdays: number[];
         };
         CodeVerifyRequest: {
             /**
@@ -3907,6 +3943,41 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PersonalCodesResponse"];
+                };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeWeekdays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassWeekdaysRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClassResponse"];
                 };
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
