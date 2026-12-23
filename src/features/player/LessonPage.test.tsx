@@ -643,6 +643,36 @@ describe('듣기 카드 · 복습 줄(v0.2)', () => {
     expect(screen.queryByText(/복습은 지문/)).not.toBeInTheDocument()
   })
 
+  it('제목이 "교재 n번"이면 안내의 책 번호는 교재 번호 — 지문 2 = 교재 1번(#289), 작은 줄은 지문 순서 그대로', async () => {
+    const user = userEvent.setup()
+    renderLesson(LESSON_MOCK.bookCode)
+    await screen.findByRole('heading', { name: 'Reading Day 2' })
+
+    // 처음 지문은 5(아직 완료 안 된 첫 지문) — 교재 번호도 5라 숫자가 같다
+    await user.click(screen.getByRole('button', { name: /^지문 2/ }))
+    expect(LESSON_MOCK.bookNumber(2)).toBe(1)
+    expect(player()).toHaveTextContent('지문 2 · ')
+    expect(within(player()).getByRole('heading', { name: '교재 1번' })).toBeInTheDocument()
+    expect(player()).toHaveTextContent('책 1번 지문을 펴고 들어요')
+    expect(player()).not.toHaveTextContent('책 2번')
+
+    await user.click(screen.getByRole('button', { name: /^지문 1/ }))
+    expect(player()).toHaveTextContent('지문 1 · ')
+    expect(player()).toHaveTextContent('책 3번 지문을 펴고 들어요')
+  })
+
+  it('일반 제목이면 안내의 책 번호는 지문 번호', async () => {
+    const user = userEvent.setup()
+    renderLesson()
+    await heading()
+
+    await user.click(screen.getByRole('button', { name: /^지문 2/ }))
+    expect(
+      within(player()).getByRole('heading', { name: LESSON_MOCK.title(2) }),
+    ).toBeInTheDocument()
+    expect(player()).toHaveTextContent('책 2번 지문을 펴고 들어요')
+  })
+
   it('복습이 열리면(서버 6 / 6) 복습 버튼으로 본문을 펼치고 닫는다', async () => {
     reviewOpenMock()
     const user = userEvent.setup()
