@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { ApiError } from '../../api/errors'
+import { shortDate } from '../../shared/dates'
 import { errorMessage } from '../../shared/errorMessage'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { CheckboxGroup } from '../../shared/ui/CheckboxGroup'
@@ -9,6 +11,7 @@ import { TextField } from '../../shared/ui/TextField'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import {
   bookLessonsQuery,
+  changeWeekdays,
   classQuery,
   regenerateAccessCode,
   teacherOptionsQuery,
@@ -24,14 +27,17 @@ import {
   classStatusLabel,
   koreaDateTime,
   startLessonLabel,
+  WEEKDAY_OPTIONS,
   weekdaysText,
 } from './format'
 import { useSubmit } from '../../shared/useSubmit'
 import { useManager } from './useManager'
+import { usePanelFocus } from './usePanelFocus'
 import styles from './Admin.module.css'
 
 // A-01 반 상세(GET·PATCH /admin/classes/{id}, 가입 코드 재발급 ADM-03).
-// 권·개강일·요일·시작 회차는 바꿀 수 없다(서버가 400) — 보이기만. 바꿀 수 있는 칸은 바뀐 것만 보낸다
+// 권·개강일·시작 회차는 바꿀 수 없다(서버가 400) — 보이기만. 요일은 따로 바꾼다(WeekdaysChange, BE #182).
+// 바꿀 수 있는 칸은 바뀐 것만 보낸다
 const FIELDS = ['name', 'status', 'teacherIds']
 
 export function ClassDetailPage() {
@@ -53,6 +59,14 @@ export function ClassDetailPage() {
 }
 
 function ClassBody({ data }: { data: AdminClass }) {
+  const [changing, setChanging] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const changedRef = useRef<HTMLParagraphElement>(null)
+  // 변경 칸이 사라지면 포커스가 페이지 맨 앞으로 튄다 — 완료 알림으로 옮긴다
+  useEffect(() => {
+    if (changed) changedRef.current?.focus()
+  }, [changed])
+
   return (
     <>
       <div className={styles.head}>
@@ -72,12 +86,42 @@ function ClassBody({ data }: { data: AdminClass }) {
         <dt>개강일</dt>
         <dd>{data.startDate}</dd>
         <dt>수업 요일</dt>
-        <dd>{weekdaysText(data.weekdays)}</dd>
+        <dd className={styles.factAction}>
+          {weekdaysText(data.weekdays)}
+          {/* 칸이 열려도 남긴다 — 취소하면 포커스가 이 버튼으로 돌아온다 */}
+          <Button
+            variant="secondary"
+            size="teacher"
+            aria-expanded={changing}
+            onClick={() => {
+              setChanged(false)
+              setChanging(true)
+            }}
+          >
+            요일 변경
+          </Button>
+        </dd>
         <dt>시작 회차</dt>
         <dd>
           <StartLesson bookCode={data.bookCode} number={data.startLessonNumber} />
         </dd>
       </dl>
+      {changing && (
+        <WeekdaysChange
+          data={data}
+          onCancel={() => setChanging(false)}
+          onDone={() => {
+            setChanging(false)
+            setChanged(true)
+          }}
+        />
+      )}
+      {changed && (
+        <p ref={changedRef} tabIndex={-1} className={styles.done} role="status">
+          수업 요일을 변경했습니다. 바뀐 수업 날짜는{' '}
+          <Link to={`/teacher/classes/${data.id}/sessions`}>진도표</Link>에서 확인할 수 있습니다
+        </p>
+      )}
       <AccessCode data={data} />
       <ClassForm data={data} />
     </>
@@ -92,6 +136,149 @@ function StartLesson({ bookCode, number }: { bookCode: string; number: number })
   const lessons = useQuery(bookLessonsQuery(bookCode))
   const lesson = lessons.data?.items.find((l) => l.number === number)
   return lesson ? `${startLessonLabel(lesson)}부터` : `${number}번째 회차부터`
+}
+
+/**
+ * 수업 요일 변경(BE #182, PUT /admin/classes/{id}/weekdays). 요일과 기준 날짜를 보내면 서버가
+ * 기준 날짜부터의 수업 행을 새 요일로 다시 놓는다(그 전 행·휴강 행은 그대로).
+ * 바뀔 날짜를 화면에서 미리 계산하지 않는다 — 다시 놓는 규칙은 서버에만 있고, 결과는 진도표에서 본다.
+ * 진도표 여러 행이 한 번에 바뀌므로 보내기 전에 화면 안에서 한 번 더 누른다
+ */
+function WeekdaysChange({
+  data,
+  onCancel,
+  onDone,
+}: {
+  data: AdminClass
+  onCancel: () => void
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [weekdays, setWeekdays] = useState<number[]>(data.weekdays)
+  // 빈 값에서 시작 — 오늘을 채워 두면 오늘 수업 행도 옮겨져 오늘 회차가 닫힐 수 있다
+  const [fromDate, setFromDate] = useState('')
+  // "변경"을 한 번 누른 뒤부터 빈 칸을 알린다
+  const [tried, setTried] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const submit = useSubmit(ADMIN_COPY)
+  const { panelRef, returnFocus } = usePanelFocus()
+  const sorted = [...weekdays].sort((a, b) => a - b)
+
+  // 칸을 고치면 확인을 처음부터 — 확인 글과 보낼 값이 달라지지 않게
+  function editing() {
+    setConfirming(false)
+    submit.reset()
+  }
+
+  function onSubmit(event: SubmitEvent) {
+    event.preventDefault()
+    setTried(true)
+    if (weekdays.length === 0 || fromDate === '') return
+    setConfirming(true)
+  }
+
+  async function change() {
+    const updated = await submit.run(() => changeWeekdays(data.id, { weekdays: sorted, fromDate }))
+    setConfirming(false)
+    if (updated === undefined) return
+    queryClient.setQueryData(classQuery(data.id).queryKey, updated)
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'classes'], exact: true })
+    // 응답에는 반 정보만 온다 — 날짜가 바뀐 진도표·매트릭스 등 이 반의 교사 쿼리를 다시 받는다
+    void queryClient.invalidateQueries({ queryKey: ['teacher', 'classes'], exact: true })
+    void queryClient.invalidateQueries({ queryKey: ['teacher', 'classes', data.id] })
+    onDone()
+  }
+
+  function cancel() {
+    onCancel()
+    returnFocus()
+  }
+
+  // 서버는 요일 값 하나가 틀리면 weekdays[n]으로 알린다 — 요일 칸에 묶어 보인다
+  const serverWeekdays =
+    submit.error instanceof ApiError
+      ? submit.error.fieldErrors.find(
+          (e) => e.field === 'weekdays' || e.field.startsWith('weekdays['),
+        )?.message
+      : undefined
+  const weekdaysError =
+    tried && weekdays.length === 0 ? '수업 요일을 하나 이상 골라 주세요' : serverWeekdays
+  const fromDateError =
+    tried && fromDate === '' ? '기준 날짜를 골라 주세요' : submit.fieldError('fromDate')
+  const generalError = serverWeekdays ? undefined : submit.formError(['fromDate'])
+
+  return (
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      className={`${styles.panel} ${styles.panelNarrow}`}
+      aria-labelledby="weekdays-title"
+    >
+      <h2 id="weekdays-title" className={styles.sectionTitle}>
+        수업 요일 변경
+      </h2>
+      <form className={styles.panelForm} onSubmit={onSubmit} noValidate>
+        <CheckboxGroup
+          legend="새 수업 요일"
+          options={WEEKDAY_OPTIONS}
+          selected={weekdays}
+          onChange={(next) => {
+            setWeekdays(next)
+            editing()
+          }}
+          error={weekdaysError}
+        />
+        <TextField
+          size="teacher"
+          type="date"
+          label="기준 날짜"
+          hint="이 날짜의 수업부터 새 요일로 옮깁니다. 그 전 수업과 휴강은 그대로입니다"
+          min={data.startDate}
+          value={fromDate}
+          onChange={(e) => {
+            setFromDate(e.target.value)
+            editing()
+          }}
+          required
+          error={fromDateError}
+        />
+        <p className={styles.muted}>
+          요일은 저장하는 즉시 바뀝니다. 기준 날짜 전 수업을 뒤로 밀 때도 새 요일로 계산합니다
+        </p>
+        {generalError && (
+          <p className={styles.formError} role="alert">
+            {generalError}
+          </p>
+        )}
+        {confirming ? (
+          <div className={styles.confirm} role="group" aria-label="요일 변경 확인">
+            <p className={styles.confirmText}>
+              <span>
+                새 수업 요일 {weekdaysText(sorted)}, {shortDate(fromDate)} 수업부터 진도표 날짜가
+                바뀝니다
+              </span>
+              <span>바뀐 날짜는 되돌리기 버튼이 없습니다. 다시 바꾸려면 요일 변경을 한 번 더</span>
+            </p>
+            <Button size="teacher" onClick={() => void change()} disabled={submit.pending}>
+              {submit.pending ? '변경 중' : '변경'}
+            </Button>
+            <Button variant="secondary" size="teacher" onClick={() => setConfirming(false)}>
+              다시 고르기
+            </Button>
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <Button type="submit" size="teacher">
+              변경
+            </Button>
+            <Button variant="secondary" size="teacher" onClick={cancel}>
+              취소
+            </Button>
+          </div>
+        )}
+      </form>
+    </section>
+  )
 }
 
 /** 가입 코드 보기·재발급 — 확인창 대신 화면 안에서 한 번 더 누른다 */

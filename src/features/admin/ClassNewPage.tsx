@@ -15,7 +15,7 @@ import { ADMIN_COPY } from './adminCopy'
 import styles from './Admin.module.css'
 
 // A-01 반 만들기(ADM-01, POST /admin/classes). 서버가 시작 회차부터 권 끝까지의 진도표와 가입 코드를 만든다.
-// 권·개강일·요일·시작 회차는 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다.
+// 권·개강일·시작 회차는 만든 뒤 바꿀 수 없다(새 반으로) — 화면에 미리 알린다. 요일은 반 상세에서 바꾼다(BE #182).
 // 시작 회차(BE #173)는 진도표 순서 번호 — 권의 회차 목록(BE #178)에서 고른다(StartLessonField).
 // 목록을 못 받으면 숫자로 적고 화면은 1 이상 정수만 본다. 서버 400 문구는 어느 쪽이든 칸 아래에.
 // 교사가 만들면 서버가 자기를 담당으로 넣는다(BE #165) — 자기는 고르기 목록에서 빼고 고정 줄로 보인다
@@ -78,7 +78,7 @@ export function ClassNewPage() {
       <div className={styles.head}>
         <div>
           <h1 className={styles.title}>반 만들기</h1>
-          <p className={styles.sub}>권·개강일·수업 요일·시작 회차는 만든 뒤 바꿀 수 없음</p>
+          <p className={styles.sub}>권·개강일·시작 회차는 만든 뒤 바꿀 수 없음</p>
         </div>
       </div>
       <form className={styles.form} onSubmit={onSubmit} noValidate>
