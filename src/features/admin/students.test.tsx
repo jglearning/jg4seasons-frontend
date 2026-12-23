@@ -21,7 +21,9 @@ beforeEach(() => {
   sent = []
   server.events.on('request:start', async ({ request }) => {
     const path = new URL(request.url).pathname
-    if (!path.startsWith('/api/v1/admin') || request.method === 'GET') return
+    // 한 명 재발급에 번호 지정(4.8)은 교사 경로 — 명단 화면이 같이 쓴다(#282)
+    const watched = path.startsWith('/api/v1/admin') || path.startsWith('/api/v1/teacher/students')
+    if (!watched || request.method === 'GET') return
     const text = await request.clone().text()
     sent.push({ method: request.method, path, body: text ? JSON.parse(text) : null })
   })
@@ -196,6 +198,7 @@ describe('A-02 학생 명단', () => {
     await rosterTable()
 
     await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
+    await user.click(screen.getByRole('checkbox', { name: '이서연 선택' }))
     await user.click(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' }))
     expect(screen.getByText(/카드를 잃어버렸거나 명단이 유출됐을 때만/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '취소' }))
@@ -203,6 +206,159 @@ describe('A-02 학생 명단', () => {
     expect(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '재원 전체 선택' })).toBeInTheDocument()
     expect(sent).toEqual([])
+  })
+
+  describe('한 명 재발급에 번호 지정(#282, 4.8 — 여러 명 5.3은 늘 자동 발급)', () => {
+    const ONE = '/api/v1/teacher/students/301/personal-code/regenerate'
+    const MANY = '/api/v1/admin/classes/12/students/personal-codes/regenerate'
+    const confirmBox = () => screen.getByRole('group', { name: '개인 코드 재발급 확인' })
+    const codeInput = () => within(confirmBox()).getByLabelText('새 개인 코드(선택)')
+
+    async function openConfirm(user: ReturnType<typeof userEvent.setup>, names: string[]) {
+      await rosterTable()
+      for (const name of names)
+        await user.click(screen.getByRole('checkbox', { name: `${name} 선택` }))
+      await user.click(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' }))
+    }
+
+    it('한 명 + 번호: 한 명 재발급 경로로 그 번호를 보내고, 결과 상자에 그 번호(쿼리 캐시에 없음)', async () => {
+      const user = userEvent.setup()
+      const { client } = renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+
+      // 한 명은 유출 안내 대신 재발급의 결과만 알린다(번호만 바꾸는 경우가 많다)
+      expect(confirmBox()).toHaveTextContent('재발급하면 지금 개인 코드로는 들어갈 수 없습니다')
+      expect(screen.queryByText(/카드를 잃어버렸거나/)).not.toBeInTheDocument()
+      expect(codeInput()).toHaveAttribute('inputmode', 'numeric')
+      expect(codeInput()).toHaveAttribute('maxlength', '4')
+      expect(codeInput()).toHaveAccessibleDescription('숫자 4자리. 비우면 자동 발급')
+
+      await user.type(codeInput(), '0423')
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+
+      const result = await screen.findByRole('table', { name: '개인 코드' })
+      expect(sent).toEqual([{ method: 'POST', path: ONE, body: { personalCode: '0423' } }])
+      expect(
+        within(result)
+          .getAllByRole('row')
+          .slice(1)
+          .map((r) => r.textContent),
+      ).toEqual(['김민준0423'])
+      expect(screen.getByRole('heading', { name: '재발급 결과 1명' })).toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: '개인 코드 재발급 확인' })).not.toBeInTheDocument()
+      expect(screen.getByText('선택 0명')).toBeInTheDocument()
+      const cached = JSON.stringify(
+        client
+          .getQueryCache()
+          .getAll()
+          .map((q) => q.state.data),
+      )
+      expect(cached).not.toContain('0423')
+      expect(client.getMutationCache().getAll()).toHaveLength(0)
+    })
+
+    it('한 명 + 빈 칸: 지금처럼 여러 명 재발급 경로(자동 발급)', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+
+      await screen.findByRole('table', { name: '개인 코드' })
+      expect(sent).toEqual([{ method: 'POST', path: MANY, body: { studentIds: [301] } }])
+    })
+
+    it('두 명: 번호 칸 없이 자동 발급 안내, 여러 명 재발급 경로', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준', '이서연'])
+
+      expect(screen.queryByLabelText('새 개인 코드(선택)')).not.toBeInTheDocument()
+      expect(confirmBox()).toHaveTextContent(
+        '여러 명은 번호를 정할 수 없고 모두 자동 발급됩니다. 번호를 정하려면 한 명만 선택하세요',
+      )
+      expect(confirmBox()).toHaveTextContent('카드를 잃어버렸거나 명단이 유출됐을 때만')
+      await user.click(screen.getByRole('button', { name: '2명 재발급' }))
+
+      await screen.findByRole('table', { name: '개인 코드' })
+      expect(sent).toEqual([{ method: 'POST', path: MANY, body: { studentIds: [301, 302] } }])
+    })
+
+    it('확인 중 선택이 바뀌면 적어 둔 번호를 비운다 — 한 명 → 두 명 → 다른 한 명, 취소 뒤 다시 열어도 빈 칸', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+      await user.type(codeInput(), '0423')
+
+      await user.click(screen.getByRole('checkbox', { name: '이서연 선택' }))
+      expect(screen.queryByLabelText('새 개인 코드(선택)')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('checkbox', { name: '김민준 선택' }))
+      // 이제 이서연 한 명 — 김민준에게 적은 번호가 넘어오지 않는다
+      expect(codeInput()).toHaveValue('')
+
+      await user.type(codeInput(), '0777')
+      await user.click(within(confirmBox()).getByRole('button', { name: '취소' }))
+      await user.click(screen.getByRole('button', { name: '개인 코드 재발급(유출 대응)' }))
+      expect(codeInput()).toHaveValue('')
+      expect(sent).toEqual([])
+    })
+
+    it('409 PERSONAL_CODE_TAKEN: 번호 칸에 "이미 쓰는 개인 코드입니다", 확인 칸과 적은 번호 그대로, 결과 상자 없음', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+      await user.type(codeInput(), STUDENT_MOCK.takenCode)
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+
+      await waitFor(() =>
+        expect(codeInput()).toHaveAccessibleDescription(/이미 쓰는 개인 코드입니다/),
+      )
+      expect(codeInput()).toHaveValue(STUDENT_MOCK.takenCode)
+      expect(screen.queryByRole('table', { name: '개인 코드' })).not.toBeInTheDocument()
+      // 같은 문구를 칸 아래에 한 번 더 적지 않는다
+      expect(screen.getAllByText('이미 쓰는 개인 코드입니다')).toHaveLength(1)
+      expect(screen.getByText('선택 1명')).toBeInTheDocument()
+
+      // 번호를 고치면 그대로 다시 보낼 수 있다
+      await user.clear(codeInput())
+      await user.type(codeInput(), '0423')
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+      await screen.findByRole('table', { name: '개인 코드' })
+      expect(sent.map((s) => s.body)).toEqual([
+        { personalCode: STUDENT_MOCK.takenCode },
+        { personalCode: '0423' },
+      ])
+    })
+
+    it('400 personalCode(숫자 4자리 아님): 서버 문구를 번호 칸에, 확인 칸 유지', async () => {
+      const user = userEvent.setup()
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+      await user.type(codeInput(), '12a')
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+
+      await waitFor(() => expect(codeInput()).toHaveAccessibleDescription(/숫자 4자리 /))
+      expect(codeInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.queryByText('입력값을 확인해 주세요')).not.toBeInTheDocument()
+    })
+
+    it('번호 칸과 무관한 실패(404)는 지금처럼 확인 칸을 닫고 아래에 문구', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.post('*/api/v1/teacher/students/:studentId/personal-code/regenerate', () =>
+          HttpResponse.json(
+            { code: 'NOT_FOUND', title: '학생을 찾을 수 없습니다', status: 404 },
+            { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+        ),
+      )
+      renderAt('/admin/classes/12/students')
+      await openConfirm(user, ['김민준'])
+      await user.type(codeInput(), '0423')
+      await user.click(screen.getByRole('button', { name: '1명 재발급' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('학생을 찾을 수 없습니다')
+      expect(screen.queryByRole('group', { name: '개인 코드 재발급 확인' })).not.toBeInTheDocument()
+    })
   })
 
   describe('카드 보기·인쇄(재발급 없이 지금 번호, BE #158)', () => {

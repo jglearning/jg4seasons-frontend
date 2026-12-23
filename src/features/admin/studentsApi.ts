@@ -51,6 +51,24 @@ export async function regeneratePersonalCodes(
 }
 
 /**
+ * 한 명 재발급에 번호 지정(4.8, 백엔드 ADR 0050) — 여러 명 재발급(5.3)은 번호를 받지 않아 이 경로로만 정할 수 있다.
+ * 관리자는 학원 안 어느 반이든, 교사는 담당 반 학생. 교사 화면(T-04)과 같은 경로를 여기서 따로 부른다(기능 폴더끼리 기대지 않게).
+ * 평문은 이 응답에만 — 받은 화면의 지역 state에만 둔다
+ */
+export async function regenerateChosenPersonalCode(
+  studentId: number,
+  personalCode: string,
+): Promise<string> {
+  const result = await unwrap(
+    api.POST('/api/v1/teacher/students/{studentId}/personal-code/regenerate', {
+      params: { path: { studentId } },
+      body: { personalCode },
+    }),
+  )
+  return result.personalCode
+}
+
+/**
  * 반 카드 보기(5.2, BE #158 ADR 0054) — 재발급 없이 지금 번호. 조회마다 서버 감사 기록이 남는다.
  * 평문이라 queryOptions로 만들지 않는다(쿼리 캐시 금지) — 부르는 화면의 지역 state에만
  */
