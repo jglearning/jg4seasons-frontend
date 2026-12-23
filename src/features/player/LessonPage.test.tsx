@@ -601,6 +601,48 @@ describe('듣기 카드 · 복습 줄(v0.2)', () => {
     expect(within(sentencePick()).getByRole('option', { name: '5번 문장' })).toBeVisible()
   })
 
+  /** 완료한 뒤 지문이 늘어난 회차(#286): 서버는 상태를 유지하고 수만 다시 센다 — 지문 1만 들은 12개 */
+  function grownLessonMock(status: 'in_progress' | 'completed') {
+    server.use(
+      http.get('*/api/v1/student/lessons/:code', () => {
+        const detail = buildLessonDetail(LESSON_MOCK.code)
+        detail.completion = { ...detail.completion, status, passagesDone: 1, passagesTotal: 12 }
+        return HttpResponse.json(detail)
+      }),
+    )
+  }
+
+  it('완료한 회차는 지문이 늘어 1 / 12여도 복습이 열려 있다(서버 completed, #286)', async () => {
+    grownLessonMock('completed')
+    renderLesson()
+    await heading()
+
+    expect(screen.getByRole('button', { name: '복습하기 · 본문 보며 듣기' })).toBeInTheDocument()
+    expect(screen.queryByText(/복습은 지문/)).not.toBeInTheDocument()
+    // 수는 들은 그대로 — 새 지문을 들으면 올라간다
+    expect(screen.getByText('지문 듣기 1 / 12')).toBeInTheDocument()
+    openReview()
+    expect(screen.getByRole('list', { name: '지문 본문' })).toBeInTheDocument()
+  })
+
+  it('완료 전이면 같은 1 / 12에서 복습은 잠김(서버 in_progress)', async () => {
+    grownLessonMock('in_progress')
+    renderLesson()
+    await heading()
+
+    expect(screen.getByText(/복습은 지문 12개를 다 들으면 열려요 · 1 \/ 12/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^복습하기/ })).not.toBeInTheDocument()
+  })
+
+  it('목의 "완료 뒤 지문이 늘어난 회차"(L2-B1-01)는 completed·4 / 6 — 복습이 열려 있다', async () => {
+    renderLesson(LESSON_MOCK.grownCode)
+    await screen.findByRole('heading', { name: 'Reading Day 1' })
+
+    expect(screen.getByText('지문 듣기 4 / 6')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '복습하기 · 본문 보며 듣기' })).toBeInTheDocument()
+    expect(screen.queryByText(/복습은 지문/)).not.toBeInTheDocument()
+  })
+
   it('복습이 열리면(서버 6 / 6) 복습 버튼으로 본문을 펼치고 닫는다', async () => {
     reviewOpenMock()
     const user = userEvent.setup()

@@ -264,6 +264,8 @@ export const LESSON_MOCK = {
   number: 5,
   /** 열 수 있는 회차(목) — 그 밖은 잠김 423 */
   openCodes: ['L2-B1-01', 'L2-B1-02', 'L2-B1-03', 'L2-B1-04', 'L2-B1-05'],
+  /** 완료한 뒤 지문이 늘어난 회차(#286) — 상세가 completed인데 들은 수는 전체보다 적다 */
+  grownCode: 'L2-B1-01',
   level: { code: 'L2', nameKo: '그린', colorHex: '#1F7A4F' },
   title: (no: number) => PASSAGES[no - 1].title,
   sentence: (no: number, s: number) => PASSAGES[no - 1].sentences[s - 1][0],
@@ -307,13 +309,15 @@ export function buildLessonDetail(code: string): Detail {
     }
   })
   const passagesDone = passages.filter((p) => p.completed).length
+  // 완료한 뒤 지문이 늘어난 회차(#286) — 서버는 완료를 유지하고 수만 다시 센다: completed인데 4 / 6
+  const grown = code === LESSON_MOCK.grownCode
   return {
     lesson: { code, number, title: `Reading Day ${number}`, type: 'regular' },
     // 반 레벨 색(BE #18) — 홈 목(studentData)의 그린과 같은 값
     level: LESSON_MOCK.level,
     completion: {
       status:
-        passagesDone === passages.length
+        grown || passagesDone === passages.length
           ? 'completed'
           : passagesDone > 0
             ? 'in_progress'
