@@ -890,6 +890,37 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       return HttpResponse.json(found)
     }),
 
+    // 수업 요일 변경(BE #182). 목은 요일 값만 바꾼다 — 진도표를 다시 놓는 것은 서버 일이고 교사 목의 진도표는 따로 있다
+    http.put('*/api/v1/admin/classes/:id/weekdays', async ({ request, params }) => {
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      const found = classes.find((c) => c.id === Number(params.id) && inScope(scope, c.id))
+      if (!found) return notFoundClass(request)
+      const body = await readJson(request)
+      const weekdays = ids(body.weekdays)
+      const fromDate = String(body.fromDate ?? '')
+      if (weekdays.length === 0)
+        return validation(request, [
+          { field: 'weekdays', message: '수업 요일을 하나 이상 골라 주세요' },
+        ])
+      const outOfRange = weekdays.findIndex((d) => !Number.isInteger(d) || d < 1 || d > 7)
+      if (outOfRange !== -1)
+        return validation(request, [
+          { field: `weekdays[${outOfRange}]`, message: '요일은 1(월)~7(일)' },
+        ])
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate))
+        return validation(request, [{ field: 'fromDate', message: '기준 날짜를 입력해 주세요' }])
+      if (fromDate < found.startDate)
+        return validation(request, [
+          {
+            field: 'fromDate',
+            message: `기준 날짜는 반 시작일(${found.startDate})보다 앞일 수 없어요`,
+          },
+        ])
+      found.weekdays = [...new Set(weekdays)].sort((a, b) => a - b)
+      return HttpResponse.json(found)
+    }),
+
     http.post('*/api/v1/admin/classes/:id/access-code/regenerate', async ({ request, params }) => {
       const scope = manageScope(request)
       if (scope instanceof Response) return scope
