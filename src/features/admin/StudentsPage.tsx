@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { errorMessage } from '../../shared/errorMessage'
+import { ApiError } from '../../api/errors'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { SelectField } from '../../shared/ui/SelectField'
+import { TextField } from '../../shared/ui/TextField'
 import { Table, type Column } from '../../shared/ui/Table'
 import { StaffLoadState } from '../../shared/ui/StaffLoadState'
 import { classesQuery, classOptionsQuery, classQuery, type AdminClass } from './adminApi'
@@ -15,6 +16,7 @@ import { koreaShortDateTime, studentStatusLabel } from './format'
 import {
   classPersonalCodes,
   moveStudent,
+  regenerateChosenPersonalCode,
   regeneratePersonalCodes,
   setStudentStatus,
   studentsQuery,
@@ -78,17 +80,41 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
 
   function toggle(id: number, on: boolean) {
     setSelected((before) => (on ? [...before, id] : before.filter((x) => x !== id)))
+    // 확인 중 선택이 바뀌면 번호 칸이 새로 뜬다(RegenConfirm의 key) — 앞 선택의 칸 오류도 지운다
+    regen.reset()
   }
 
-  async function regenerate() {
-    const items = await regen.run(() => regeneratePersonalCodes(klass.id, selectedActive))
-    setConfirming(false)
+  // 번호를 정할 수 있는 것은 한 명일 때뿐 — 한 명 재발급(4.8)만 번호를 받는다(여러 명 5.3은 늘 무작위)
+  const only =
+    selectedActive.length === 1 ? active.find((s) => s.id === selectedActive[0]) : undefined
+
+  async function regenerate(chosen: string) {
+    // 번호 칸에 보일 오류(이미 쓰는 번호·형식)면 확인 칸을 닫지 않는다 — 서버는 아무것도 바꾸지 않았고 번호만 고치면 된다
+    let codeRejected = false
+    const items = await regen.run(async (): Promise<PersonalCodeItem[]> => {
+      if (only === undefined || chosen === '')
+        return regeneratePersonalCodes(klass.id, selectedActive)
+      try {
+        const personalCode = await regenerateChosenPersonalCode(only.id, chosen)
+        return [{ id: only.id, name: only.name, personalCode }]
+      } catch (reason) {
+        codeRejected =
+          reason instanceof ApiError &&
+          (reason.code === 'PERSONAL_CODE_TAKEN' ||
+            reason.fieldErrors.some((e) => e.field === 'personalCode'))
+        throw reason
+      }
+    })
+    if (!codeRejected) setConfirming(false)
     if (items === undefined) return
     setIssued(items)
     setSelected([])
     setDone(null)
     refresh()
   }
+
+  // 번호 칸에 보인 오류는 확인 칸 아래에 다시 적지 않는다
+  const regenError = regen.formError(['personalCode'], CODE_FIELD_CODES)
 
   function openAction(next: RowAction) {
     setAction(next)
@@ -240,23 +266,14 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
                 : '재원 전체 선택'}
             </Button>
           )}
-          {confirming ? (
-            <>
-              <span>
-                카드를 잃어버렸거나 명단이 유출됐을 때만. 옛 코드로 들어온 기기는 로그아웃됨
-              </span>
-              <Button size="teacher" onClick={() => void regenerate()} disabled={regen.pending}>
-                {regen.pending ? '재발급 중' : `${selectedActive.length}명 재발급`}
-              </Button>
-              <Button variant="secondary" size="teacher" onClick={() => setConfirming(false)}>
-                취소
-              </Button>
-            </>
-          ) : (
+          {!confirming && (
             <Button
               variant="secondary"
               size="teacher"
-              onClick={() => setConfirming(true)}
+              onClick={() => {
+                regen.reset()
+                setConfirming(true)
+              }}
               disabled={selectedActive.length === 0}
             >
               개인 코드 재발급(유출 대응)
@@ -264,9 +281,24 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
           )}
         </div>
       )}
-      {regen.error !== null && (
+      {codesAllowed && confirming && (
+        <RegenConfirm
+          // 선택이 바뀌면 새로 띄운다 — 적어 둔 번호가 다른 학생에게 가지 않게
+          key={selectedActive.join(',')}
+          count={selectedActive.length}
+          single={only !== undefined}
+          pending={regen.pending}
+          codeError={regen.fieldError('personalCode', CODE_FIELD_CODES)}
+          onConfirm={(chosen) => void regenerate(chosen)}
+          onCancel={() => {
+            regen.reset()
+            setConfirming(false)
+          }}
+        />
+      )}
+      {regenError && (
         <p className={styles.formError} role="alert">
-          {errorMessage(regen.error, ADMIN_COPY)}
+          {regenError}
         </p>
       )}
 
@@ -278,6 +310,72 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
         empty="등록한 학생 없음"
       />
     </>
+  )
+}
+
+/** 번호 칸 옆에 보일 code — 그 밖의 오류는 확인 칸 아래에 */
+const CODE_FIELD_CODES = ['PERSONAL_CODE_TAKEN']
+
+/**
+ * 개인 코드 재발급 확인. 한 명이면 번호를 정할 수 있다(비우면 자동 발급) — 여러 명은 늘 자동 발급이라
+ * 누르기 전에 알린다(#282). 적은 번호는 이 칸의 지역 state에만 두고, 선택이 바뀌거나 취소하면 칸과 함께 사라진다
+ */
+function RegenConfirm({
+  count,
+  single,
+  pending,
+  codeError,
+  onConfirm,
+  onCancel,
+}: {
+  count: number
+  single: boolean
+  pending: boolean
+  codeError: ReactNode
+  onConfirm: (chosen: string) => void
+  onCancel: () => void
+}) {
+  const [chosen, setChosen] = useState('')
+  return (
+    <div className={styles.panel} role="group" aria-label="개인 코드 재발급 확인">
+      {single ? (
+        <>
+          <p className={styles.notice}>재발급하면 지금 개인 코드로는 들어갈 수 없습니다</p>
+          <TextField
+            size="teacher"
+            label="새 개인 코드(선택)"
+            hint="숫자 4자리. 비우면 자동 발급"
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+            inputMode="numeric"
+            maxLength={4}
+            autoComplete="off"
+            error={codeError}
+          />
+        </>
+      ) : (
+        <>
+          <p className={styles.notice}>
+            카드를 잃어버렸거나 명단이 유출됐을 때만. 옛 코드로 들어온 기기는 로그아웃됨
+          </p>
+          <p className={styles.muted}>
+            여러 명은 번호를 정할 수 없고 모두 자동 발급됩니다. 번호를 정하려면 한 명만 선택하세요
+          </p>
+        </>
+      )}
+      <div className={styles.actions}>
+        <Button
+          size="teacher"
+          onClick={() => onConfirm(single ? chosen : '')}
+          disabled={pending || count === 0}
+        >
+          {pending ? '재발급 중' : `${count}명 재발급`}
+        </Button>
+        <Button variant="secondary" size="teacher" onClick={onCancel}>
+          취소
+        </Button>
+      </div>
+    </div>
   )
 }
 
