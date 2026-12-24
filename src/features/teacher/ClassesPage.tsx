@@ -1,17 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { GripVertical, TriangleAlert } from 'lucide-react'
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type DragEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { meQuery } from '../../api/session'
-import { dropIndex } from './classOrder'
+import { useCardDrag } from './useCardDrag'
 import { useClassOrder } from './useClassOrder'
 import { levelProps } from '../../shared/level'
 import { Card } from '../../shared/ui/Card'
@@ -33,7 +25,7 @@ const NO_CLASSES: readonly TeacherClass[] = []
 // 숫자는 모두 서버 값. 반 이름을 누르면 T-03 매트릭스. 맨 아래 입장 수단: 반 QR·링크, 학생 카드 보기·인쇄(BE #158)
 //
 // 반 순서(#283, BE #180): 관리자는 카드의 손잡이를 끌거나 손잡이에서 방향키로 옮긴다. 놓는 즉시 저장(useClassOrder).
-// 끌기는 브라우저 기본 끌어 놓기 — 손잡이를 누른 동안만 카드(li)가 draggable이라 카드 안 링크·버튼은 그대로 동작한다
+// 끌기는 포인터 이벤트로(useCardDrag, #302) — 터치는 카드를 길게 눌러 집는다. 카드 안 링크·버튼은 그대로 동작한다
 export function ClassesPage() {
   const classes = useQuery(teacherClassesQuery)
   const me = useQuery(meQuery)
@@ -44,11 +36,13 @@ export function ClassesPage() {
   const hintId = useId()
 
   const listRef = useRef<HTMLUListElement>(null)
-  /** 손잡이를 누르고 있는 반 — 이 동안만 그 카드를 끌 수 있다 */
-  const [armed, setArmed] = useState<number | null>(null)
-  const [dragging, setDragging] = useState<number | null>(null)
-  /** 끄는 중 놓일 자리(끼워 넣을 번호) */
-  const [insertAt, setInsertAt] = useState<number | null>(null)
+  const { drag, onHandlePointerDown, onCardPointerDown } = useCardDrag({
+    enabled: canOrder,
+    listRef,
+    onDrop: (from, insertAt) => order.move(from, insertAt),
+  })
+  // 터치 기기는 손잡이가 아니라 카드를 길게 눌러 옮긴다
+  const [touch] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false)
   /** 방향키로 옮긴 반 — 카드 자리가 바뀐 뒤에도 그 손잡이에 포커스를 둔다 */
   const refocus = useRef<number | null>(null)
   useEffect(() => {
@@ -57,21 +51,11 @@ export function ClassesPage() {
     refocus.current = null
   })
 
-  const from = dragging === null ? -1 : items.findIndex((c) => c.id === dragging)
-  // 제자리(자기 앞·뒤)에는 표시하지 않는다
-  const mark = insertAt === null || insertAt === from || insertAt === from + 1 ? null : insertAt
-
-  const pointAt = (event: DragEvent) =>
-    dropIndex(
-      Array.from(listRef.current?.children ?? [], (el) => el.getBoundingClientRect()),
-      event.clientX,
-      event.clientY,
-    )
-  const endDrag = () => {
-    setArmed(null)
-    setDragging(null)
-    setInsertAt(null)
-  }
+  // 놓일 자리 표시 — 제자리(자기 앞·뒤)에는 표시하지 않는다
+  const mark =
+    drag === null || drag.insertAt === drag.index || drag.insertAt === drag.index + 1
+      ? null
+      : drag.insertAt
 
   function onHandleKey(event: KeyboardEvent, index: number, id: number) {
     const step =
@@ -93,7 +77,9 @@ export function ClassesPage() {
           {classes.data && <p className={styles.sub}>반 {items.length}개</p>}
           {canOrder && (
             <p className={styles.sub} id={hintId}>
-              손잡이를 끌거나 방향키로 순서를 바꿉니다
+              {touch
+                ? '카드를 길게 눌러 순서를 바꿉니다'
+                : '손잡이를 끌거나 방향키로 순서를 바꿉니다'}
             </p>
           )}
         </div>
@@ -113,47 +99,26 @@ export function ClassesPage() {
         items.length === 0 ? (
           <p className={styles.notice}>담당 반이 없습니다</p>
         ) : (
-          <ul
-            ref={listRef}
-            className={styles.cards}
-            onDragOver={(event) => {
-              if (dragging === null) return
-              event.preventDefault()
-              event.dataTransfer.dropEffect = 'move'
-              setInsertAt(pointAt(event))
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-                setInsertAt(null)
-            }}
-            onDrop={(event) => {
-              if (dragging === null) return
-              event.preventDefault()
-              order.move(from, pointAt(event))
-              endDrag()
-            }}
-          >
+          <ul ref={listRef} className={styles.cards}>
             {items.map((c, index) => (
               <li
                 key={c.id}
                 className={[
                   styles.orderItem,
-                  dragging === c.id && styles.dragging,
+                  canOrder && styles.orderable,
+                  drag?.stacked && styles.stacked,
+                  drag?.index === index && styles.dragging,
                   mark === index && styles.dropBefore,
                   mark === items.length && index === items.length - 1 && styles.dropAfter,
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                draggable={armed === c.id}
-                onDragStart={(event) => {
-                  // 카드 안 링크를 끄는 것은 순서 옮기기가 아니다
-                  if (event.target !== event.currentTarget) return
-                  event.dataTransfer.effectAllowed = 'move'
-                  // Firefox는 데이터가 있어야 끌기를 시작한다. 반 이름·id는 싣지 않는다
-                  event.dataTransfer.setData('text/plain', '')
-                  setDragging(c.id)
-                }}
-                onDragEnd={endDrag}
+                style={
+                  drag?.index === index
+                    ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` }
+                    : undefined
+                }
+                onPointerDown={(event) => onCardPointerDown(index, event)}
               >
                 <ClassCard
                   klass={c}
@@ -165,10 +130,7 @@ export function ClassesPage() {
                         data-handle={c.id}
                         aria-label={`${c.name} 순서 옮기기`}
                         aria-describedby={hintId}
-                        onPointerDown={() => {
-                          setArmed(c.id)
-                          window.addEventListener('pointerup', () => setArmed(null), { once: true })
-                        }}
+                        onPointerDown={(event) => onHandlePointerDown(index, event)}
                         onKeyDown={(event) => onHandleKey(event, index, c.id)}
                       >
                         <GripVertical size={18} strokeWidth={2} aria-hidden />

@@ -1,14 +1,14 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { routes } from '../../app/routes'
 import { resetAdminMock } from '../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../mocks/handlers'
 import { server } from '../../mocks/node'
 import { resetTeacherMock } from '../../mocks/teacherData'
 import { renderRoutes } from '../../test/render'
-import { dropIndex, inOrder, moveTo, type Box } from './classOrder'
+import { dropIndex, edgeScroll, inOrder, moveTo, type Box } from './classOrder'
 
 // T-02 반 순서 옮기기(#283, BE #180). 목의 진행 중인 반은 겨울 그린 A반(12)·B반(13)
 
@@ -78,6 +78,28 @@ describe('놓을 자리 계산', () => {
     expect(moveTo(items, 1, 2)).toBe(items)
     expect(moveTo(items, 0, -1)).toBe(items)
     expect(moveTo(items, 3, 5)).toBe(items)
+  })
+
+  it('세로로 쌓인 배치(한 줄에 하나)는 카드 가운데의 위·아래로 가른다', () => {
+    const column = [box(0, 0), box(0, 1), box(0, 2)]
+    // 가로 위치와 상관없이: 둘째 카드(100~180)의 위쪽 절반 = 그 앞, 아래쪽 절반 = 그 뒤
+    expect(dropIndex(column, 90, 120)).toBe(1)
+    expect(dropIndex(column, 10, 160)).toBe(2)
+    expect(dropIndex(column, 50, 10)).toBe(0)
+    expect(dropIndex(column, 50, 90)).toBe(1)
+    expect(dropIndex(column, 50, 999)).toBe(3)
+  })
+
+  it('자동 스크롤:가장자리 안에서만, 가까울수록 빠르게, 화면 밖은 최대', () => {
+    // 화면 높이 800, 가장자리 72, 최대 16
+    expect(edgeScroll(400, 800)).toBe(0)
+    expect(edgeScroll(72, 800)).toBe(0)
+    expect(edgeScroll(728, 800)).toBe(0)
+    expect(edgeScroll(36, 800)).toBe(-8)
+    expect(edgeScroll(764, 800)).toBe(8)
+    expect(edgeScroll(0, 800)).toBe(-16)
+    expect(edgeScroll(-50, 800)).toBe(-16)
+    expect(edgeScroll(900, 800)).toBe(16)
   })
 
   it('순서에 없는 항목은 뒤에 원래 순서대로', () => {
@@ -190,52 +212,6 @@ describe('T-02 반 순서', () => {
     await waitFor(() => expect(lists).toBe(2))
     await waitFor(() => expect(cardNames()).toEqual([A, B]))
     server.events.removeAllListeners()
-  })
-
-  it('손잡이를 잡고 끌어 놓으면 놓은 자리로 옮기고 저장', async () => {
-    const sent = watchOrder()
-    renderList()
-    const a = await handle(A)
-    const items = screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'))
-    // 한 줄에 두 장(가로 300, 틈 16)
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      const col = items.indexOf(this as HTMLElement)
-      return { left: col * 316, right: col * 316 + 300, top: 0, bottom: 200 } as DOMRect
-    })
-    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
-    const list = items[0].parentElement as HTMLElement
-
-    // 손잡이를 누르기 전에는 카드를 끌 수 없다
-    expect(items[0]).toHaveAttribute('draggable', 'false')
-    fireEvent.pointerDown(a)
-    expect(items[0]).toHaveAttribute('draggable', 'true')
-    fireEvent.dragStart(items[0], { dataTransfer })
-    // B반 카드의 오른쪽 절반 위 = 맨 뒤
-    fireEvent.dragOver(list, { dataTransfer, clientX: 560, clientY: 100 })
-    fireEvent.drop(list, { dataTransfer, clientX: 560, clientY: 100 })
-    fireEvent.dragEnd(items[0], { dataTransfer })
-
-    expect(cardNames()).toEqual([B, A])
-    await screen.findByText(`${A} 2번째로 이동 · 순서 저장함`)
-    expect(sent).toEqual([[13, 12]])
-    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '')
-  })
-
-  it('카드 안 링크를 끄는 것은 순서 옮기기가 아니다', async () => {
-    const sent = watchOrder()
-    renderList()
-    await handle(A)
-    const link = screen.getByRole('link', { name: A })
-    const list = link.closest('ul') as HTMLElement
-    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
-
-    fireEvent.dragStart(link, { dataTransfer })
-    fireEvent.drop(list, { dataTransfer, clientX: 9999, clientY: 9999 })
-
-    expect(cardNames()).toEqual([A, B])
-    expect(sent).toEqual([])
   })
 
   it('교사에게는 손잡이가 없다(반이 여러 개여도)', async () => {
