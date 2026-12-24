@@ -38,7 +38,7 @@ import {
 } from './player'
 import { heardAmountMs } from './heardAmount'
 import { LessonComplete } from './LessonComplete'
-import { bookNumberOf, bookOrder } from './bookNumber'
+import { bookNumberOf, bookOrder } from '../../shared/bookNumber'
 import { PlayerProvider } from './PlayerProvider'
 import { heardSentences } from './sentenceSync'
 import { useSentenceSync } from './useSentenceSync'
