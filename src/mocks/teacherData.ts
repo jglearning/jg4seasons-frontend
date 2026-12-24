@@ -8,6 +8,7 @@ import {
   mockRegeneratePersonalCode,
   mockStudent,
 } from './adminData'
+import { LESSON_MOCK } from './lessonData'
 import { teacherHasSection, teacherSubmission, WORD_TEST_MOCK } from './wordTestData'
 
 // 교사 화면 목(03 §4.1~§4.8, BE #28 계약). 서버가 하는 계산(열림·밀림·완료 수·휴강 밀기)은
@@ -294,10 +295,18 @@ function trackResult(p: Progress | undefined, passageNo: number, variant: string
 
 /**
  * 4.3·4.4 지문 요약(BE #63) — 지문 번호 오름차순, 안 들은 지문도 0·false로.
- * 목은 목소리를 합쳐 세지 않는다: 목소리 하나의 최댓값, 완료한 목소리가 있으면 완료
+ * 목은 목소리를 합쳐 세지 않는다: 목소리 하나의 최댓값, 완료한 목소리가 있으면 완료.
+ * 제목(BE #188)은 학생 회차 상세 목과 같은 값 — `LESSON_MOCK.bookCode` 회차만 `교재 n번`(지문 1 = 교재 3번 …)
  */
-function passageSummaries(p: Progress | undefined): Schemas['TeacherPassageSummary'][] {
+function passageSummaries(
+  p: Progress | undefined,
+  lessonCode: string,
+): Schemas['TeacherPassageSummary'][] {
   return Array.from({ length: PASSAGES }, (_, i) => i + 1).map((no) => {
+    const title =
+      lessonCode === LESSON_MOCK.bookCode
+        ? `교재 ${LESSON_MOCK.bookNumber(no)}번`
+        : LESSON_MOCK.title(no)
     const results = VARIANTS.map((variant) => trackResult(p, no, variant))
     // 섞어 완료한 지문은 서버가 합친 결과만(목은 구간을 합치지 않는다)
     if (
@@ -306,9 +315,10 @@ function passageSummaries(p: Progress | undefined): Schemas['TeacherPassageSumma
       p.status !== 'not_started' &&
       no <= p.requiredDone
     )
-      return { no, coverage: 1, completed: true }
+      return { no, title, coverage: 1, completed: true }
     return {
       no,
+      title,
       coverage: results.reduce((best, r) => Math.max(best, r.coverage), 0),
       completed: results.some((r) => r.completed),
     }
@@ -560,7 +570,7 @@ export function teacherHandlers({
               status: p?.status ?? 'not_started',
               requiredDone: p?.requiredDone ?? 0,
               requiredTotal: PASSAGES,
-              passages: passageSummaries(p),
+              passages: passageSummaries(p, s.lesson.code),
               tracks: Array.from({ length: PASSAGES }, (_, i) => i + 1).flatMap((passageNo) =>
                 VARIANTS.map((variant) => {
                   const r = trackResult(p, passageNo, variant)
@@ -622,7 +632,7 @@ export function teacherHandlers({
         return {
           student: { id: student.id, name: student.name },
           status: p?.status ?? 'not_started',
-          passages: passageSummaries(p),
+          passages: passageSummaries(p, session.lesson.code),
           byTrack,
         }
       })

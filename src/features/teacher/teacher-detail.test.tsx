@@ -135,6 +135,34 @@ describe('T-04 학생 상세', () => {
     expect(screen.getAllByText('단어 카드 20 / 57')[0]).toBeInTheDocument()
   })
 
+  it('책 순서 회차(#295): 지문 줄을 교재 번호 순서·숫자로, 값은 그 지문의 것', async () => {
+    // 목 Reading Day 2(L2-B1-02): 지문 no 1~6 = 교재 3·1·2·4·5·6번. 다 들은 학생
+    renderAt('/teacher/classes/12/students/301')
+    const table = await screen.findByRole('table', { name: 'Reading Day 2 지문 청취' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
+      '지문 1 · 미국 여', // no 2
+      '지문 1 · 미국 남',
+      '지문 2 · 미국 여', // no 3(섞어 완료)
+      '지문 2 · 영국 남',
+      '지문 3 · 미국 여', // no 1
+      '지문 3 · 영국 남',
+      '지문 4 · 미국 여',
+      '지문 5 · 미국 여',
+      '지문 6 · 미국 여',
+    ])
+    // no 2는 미국 남으로 완료(92%), no 1은 미국 여로 완료(91%)
+    expect(rows[1]).toHaveTextContent('92%')
+    expect(rows[1]).toHaveTextContent('완료')
+    expect(rows[4]).toHaveTextContent('91%')
+    // 다른 회차(일반 제목)는 지문 번호 그대로
+    const plain = within(screen.getByRole('table', { name: 'Reading Day 5 지문 청취' }))
+      .getAllByRole('row')
+      .slice(1)
+    expect(within(plain[0]).getAllByRole('cell')[0]).toHaveTextContent('지문 1 · 미국 여')
+    expect(plain[0]).toHaveTextContent('91%')
+  })
+
   it('개인 코드 재발급: 확인 → 요청 → 새 코드는 화면에만(쿼리 캐시에 없음)', async () => {
     const user = userEvent.setup()
     const { client } = renderAt('/teacher/classes/12/students/301')
@@ -322,9 +350,9 @@ describe('T-05 회차 상세', () => {
                 '9031': { coverage: 0.3, completed: false },
               },
               passages: [
-                { no: 1, coverage: 1, completed: true },
-                { no: 2, coverage: 0.6, completed: true },
-                { no: 3, coverage: 0.7, completed: false },
+                { no: 1, title: 'Passage 1', coverage: 1, completed: true },
+                { no: 2, title: 'Passage 2', coverage: 0.6, completed: true },
+                { no: 3, title: 'Passage 3', coverage: 0.7, completed: false },
               ],
             },
           ],
@@ -338,6 +366,104 @@ describe('T-05 회차 상세', () => {
     expect(pill('김민준 지문 1 완료 · 100%')).toHaveAttribute('data-status', 'completed')
     expect(pill('김민준 지문 2 완료 · 60%')).toHaveAttribute('data-status', 'completed')
     expect(pill('김민준 지문 3 들은 구간 70%')).toHaveTextContent('70%')
+  })
+
+  describe('책 순서 회차(#295) — 모든 지문 제목이 "교재 n번": 열 순서·이름을 교재 번호로', () => {
+    /** 지문 no 1~3 = 교재 3·1·2번(네이비 꼴). 김민준: no 1 완료 100%, no 2 들은 구간 60%, no 3 안 들음 */
+    function useBookLesson(titles: string[], withRows = true) {
+      const tracks = [1, 2, 3].map((passageNo) => ({
+        trackId: 9000 + passageNo * 10,
+        kind: 'passage' as const,
+        passageNo,
+        variant: 'us_w',
+        required: true,
+      }))
+      const coverage = [1, 0.6, 0]
+      server.use(
+        http.get('*/api/v1/teacher/classes/:classId/lessons/:code', () =>
+          HttpResponse.json({
+            lesson: { code: 'L2-B1-05', title: 'Reading Day 5', scheduledDate: '2026-12-19' },
+            tracks,
+            rows: withRows
+              ? [
+                  {
+                    student: { id: 301, name: '김민준' },
+                    status: 'in_progress',
+                    byTrack: {},
+                    passages: titles.map((title, i) => ({
+                      no: i + 1,
+                      title,
+                      coverage: coverage[i],
+                      completed: coverage[i] === 1,
+                    })),
+                  },
+                ]
+              : [],
+          }),
+        ),
+      )
+    }
+    const table = () => screen.findByRole('table', { name: 'Reading Day 5 학생별 지문 완료' })
+    const passageHeaders = async () =>
+      within(await table())
+        .getAllByRole('columnheader')
+        .slice(2)
+        .map((h) => h.textContent)
+    /** 김민준 줄의 지문 칸을 왼쪽부터 — 읽는 이름 */
+    const cells = async () =>
+      within(within(await table()).getByRole('row', { name: /김민준/ }))
+        .getAllByText(/^김민준 지문/)
+        .map((el) => el.textContent)
+
+    it('열은 교재 번호 순서, 칸은 그 지문의 값(지문 1 = 교재 1번 = no 2)', async () => {
+      useBookLesson(['교재 3번', '교재 1번', '교재 2번'])
+      renderAt('/teacher/classes/12/lessons/L2-B1-05')
+      expect(await passageHeaders()).toEqual(['지문 1', '지문 2', '지문 3'])
+      expect(await cells()).toEqual([
+        '김민준 지문 1 들은 구간 60%', // no 2
+        '김민준 지문 2 안 들음', // no 3
+        '김민준 지문 3 완료 · 100%', // no 1
+      ])
+    })
+
+    it('교재 번호가 지문 번호 범위 밖이어도 그 숫자로(교재 7·5·6번)', async () => {
+      useBookLesson(['교재 7번', '교재 5번', '교재 6번'])
+      renderAt('/teacher/classes/12/lessons/L2-B1-05')
+      expect(await passageHeaders()).toEqual(['지문 5', '지문 6', '지문 7'])
+      expect(await cells()).toEqual([
+        '김민준 지문 5 들은 구간 60%',
+        '김민준 지문 6 안 들음',
+        '김민준 지문 7 완료 · 100%',
+      ])
+    })
+
+    it('일부만 "교재 n번"이면 받은 순서·지문 번호 그대로', async () => {
+      useBookLesson(['교재 3번', '교재 1번', 'Extra Reading'])
+      renderAt('/teacher/classes/12/lessons/L2-B1-05')
+      expect(await passageHeaders()).toEqual(['지문 1', '지문 2', '지문 3'])
+      expect(await cells()).toEqual([
+        '김민준 지문 1 완료 · 100%',
+        '김민준 지문 2 들은 구간 60%',
+        '김민준 지문 3 안 들음',
+      ])
+    })
+
+    it('교재 번호가 겹치면 받은 순서·지문 번호 그대로', async () => {
+      useBookLesson(['교재 2번', '교재 2번', '교재 1번'])
+      renderAt('/teacher/classes/12/lessons/L2-B1-05')
+      expect(await cells()).toEqual([
+        '김민준 지문 1 완료 · 100%',
+        '김민준 지문 2 들은 구간 60%',
+        '김민준 지문 3 안 들음',
+      ])
+    })
+
+    it('학생이 없는 반은 제목을 알 수 없어 지문 번호 열 그대로', async () => {
+      useBookLesson(['교재 3번', '교재 1번', '교재 2번'], false)
+      renderAt('/teacher/classes/12/lessons/L2-B1-05')
+      expect(await passageHeaders()).toEqual(['지문 1', '지문 2', '지문 3'])
+      expect(within(await table()).getByText('학생이 없습니다')).toBeInTheDocument()
+    })
   })
 
   it('수업일이 null이면(진도표에 휴강 행만) 날짜 대신 "수업일 없음"', async () => {
