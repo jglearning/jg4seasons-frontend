@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { Link, useParams } from 'react-router'
+import { bookOrder } from '../../shared/bookNumber'
 import { levelProps } from '../../shared/level'
 import { StatusPill, type Status } from '../../shared/ui/StatusPill'
 import { Table, type Column } from '../../shared/ui/Table'
@@ -66,7 +67,16 @@ const STATUS = {
 } as const satisfies Record<LessonDetailRow['status'], { status: Status; text: string }>
 
 function LessonTable({ classId, data }: { classId: number; data: LessonDetail }) {
-  const passages = groupByPassage(data.tracks.filter((t) => t.required))
+  // 지문 열의 순서·숫자는 학생 S-05와 같은 규칙(#295) — 모든 제목이 `교재 n번`이면 교재 번호, 아니면 지문 번호.
+  // 트랙에는 제목이 없어 첫 학생 줄의 지문 요약(BE #188)에서 no·title 짝을 얻는다(제목은 학생마다 같다).
+  // 학생이 없는 반은 제목을 알 수 없어 지문 번호 그대로. 칸의 값을 찾는 열쇠는 계속 no
+  const titles = new Map(data.rows[0]?.passages.map((p) => [p.no, p.title]))
+  const { passages, numberOf } = bookOrder(
+    groupByPassage(data.tracks.filter((t) => t.required)).map(({ passageNo }) => ({
+      no: passageNo,
+      title: titles.get(passageNo),
+    })),
+  )
   const columns: Column<LessonDetailRow>[] = [
     {
       key: 'student',
@@ -83,14 +93,14 @@ function LessonTable({ classId, data }: { classId: number; data: LessonDetail })
         <StatusPill status={STATUS[r.status].status}>{STATUS[r.status].text}</StatusPill>
       ),
     },
-    ...passages.map(({ passageNo }): Column<LessonDetailRow> => ({
-      key: `passage-${passageNo}`,
-      header: `지문 ${passageNo}`,
+    ...passages.map(({ no }): Column<LessonDetailRow> => ({
+      key: `passage-${no}`,
+      header: `지문 ${numberOf(no)}`,
       center: true,
       cell: (r) => {
         // 서버 지문 요약(BE #63) — 목소리를 섞어 들은 것까지 합친 값. 완료를 coverage보다 우선(기준이 달라진 지문)
-        const summary = r.passages.find((p) => p.no === passageNo)
-        const label = `${r.student.name} 지문 ${passageNo}`
+        const summary = r.passages.find((p) => p.no === no)
+        const label = `${r.student.name} 지문 ${numberOf(no)}`
         if (summary?.completed === true)
           return (
             <StatusPill

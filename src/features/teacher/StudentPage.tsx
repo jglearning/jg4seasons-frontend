@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { bookOrder } from '../../shared/bookNumber'
 import { levelProps } from '../../shared/level'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
@@ -77,16 +78,28 @@ type TrackRow = StudentTrack | { passageNo: number; unheard: true }
 function LessonCard({ lesson }: { lesson: StudentLesson }) {
   const look = lessonLook(lesson.status, lesson.requiredDone, lesson.requiredTotal)
   // 목소리 4개를 다 보이면 지문마다 4줄 — 들은 목소리만, 하나도 안 들은 지문은 "안 들음" 한 줄
-  const rows = groupByPassage(lesson.tracks).flatMap(({ passageNo, tracks }): TrackRow[] => {
+  // 지문 줄의 순서·숫자는 학생 S-05와 같은 규칙(#295) — 회차의 모든 제목(BE #188)이 `교재 n번`이면 교재 번호,
+  // 아니면 지문 번호. 같은 지문의 목소리 줄은 서버 순서 그대로, 줄의 열쇠는 계속 passageNo
+  const titles = new Map(lesson.passages.map((p) => [p.no, p.title]))
+  const { passages, numberOf } = bookOrder(
+    groupByPassage(lesson.tracks).map(({ passageNo, tracks }) => ({
+      no: passageNo,
+      title: titles.get(passageNo),
+      tracks,
+    })),
+  )
+  const rows = passages.flatMap(({ no, tracks }): TrackRow[] => {
     const heard = tracks.filter((t) => t.sessionCount > 0 || t.coverage > 0)
-    return heard.length > 0 ? heard : [{ passageNo, unheard: true }]
+    return heard.length > 0 ? heard : [{ passageNo: no, unheard: true }]
   })
   const columns: Column<TrackRow>[] = [
     {
       key: 'track',
       header: '지문',
       cell: (t) =>
-        'unheard' in t ? `지문 ${t.passageNo} · 안 들음` : trackName(t.passageNo, t.variant),
+        'unheard' in t
+          ? `지문 ${numberOf(t.passageNo)} · 안 들음`
+          : trackName(numberOf(t.passageNo), t.variant),
     },
     {
       key: 'coverage',
