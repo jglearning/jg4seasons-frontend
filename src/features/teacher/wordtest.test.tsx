@@ -16,7 +16,7 @@ import {
 } from '../../mocks/wordTestData'
 import { renderRoutes } from '../../test/render'
 
-// T-05 아래 단어시험 영역별 표와 제출 상세(#175 → #221).
+// T-05 아래 단어 채점 영역별 표와 제출 상세(#175 → #221).
 // 목(L2-B1-05 — 영역 A·B·C, D는 문항 없음 404):
 // - 스스로 채점(기본): (학생 i + 영역 순서) % 5 — 표시 끝 · 표시 끝(2번 고침) · 표시 대기 · 표시 끝(사진 지워짐) · 미제출.
 //   표시 끝의 틀린 번호는 7·14·21·28(문항 수 안의 것만) — A 25 / 29, B 44 / 48, C 13 / 15
@@ -49,8 +49,8 @@ afterEach(() => {
 })
 
 const students = () => mockActiveStudents(CLASS)
-const region = () => screen.getByRole('region', { name: '단어시험' })
-const wordTable = () => within(region()).getByRole('table', { name: '학생별 단어시험 영역 결과' })
+const region = () => screen.getByRole('region', { name: '단어 채점' })
+const wordTable = () => within(region()).getByRole('table', { name: '학생별 단어 채점 영역 결과' })
 const rowOf = (name: string) =>
   within(wordTable())
     .getAllByRole('row')
@@ -74,11 +74,11 @@ function renderAt(path: string) {
 
 async function renderTable() {
   renderAt(LESSON_PATH)
-  await screen.findByRole('heading', { level: 2, name: /^단어시험/ })
-  return within(region()).findByRole('table', { name: '학생별 단어시험 영역 결과' })
+  await screen.findByRole('heading', { level: 2, name: /^단어 채점/ })
+  return within(region()).findByRole('table', { name: '학생별 단어 채점 영역 결과' })
 }
 
-describe('T-05 단어시험 영역별 표(스스로 채점)', () => {
+describe('T-05 단어 채점 영역별 표(스스로 채점)', () => {
   it('영역마다 조회해 학생 줄 × 영역 칸, 문항 없는 영역(404)은 칸을 빼고 제목 옆 안내', async () => {
     const table = await renderTable()
     const headers = within(table)
@@ -133,7 +133,7 @@ describe('T-05 단어시험 영역별 표(스스로 채점)', () => {
     )
     const user = userEvent.setup()
     renderAt(LESSON_PATH)
-    const retry = await within(await screen.findByRole('region', { name: '단어시험' })).findByRole(
+    const retry = await within(await screen.findByRole('region', { name: '단어 채점' })).findByRole(
       'button',
       { name: '다시 시도' },
       { timeout: 3000 },
@@ -144,25 +144,25 @@ describe('T-05 단어시험 영역별 표(스스로 채점)', () => {
     fail = false
     await user.click(retry)
     expect(
-      await within(region()).findByRole('table', { name: '학생별 단어시험 영역 결과' }),
+      await within(region()).findByRole('table', { name: '학생별 단어 채점 영역 결과' }),
     ).toBeInTheDocument()
   })
 })
 
-describe('T-05 단어시험 묶음 숨김', () => {
+describe('T-05 단어 채점 묶음 숨김', () => {
   it('기능이 꺼진 학원(404 FEATURE_DISABLED)이면 묶음을 통째로 숨기고 기존 표는 그대로, 경고 없음', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     renderAt(`/teacher/classes/${CLASS}/lessons/${TEACHER_WORD_TEST_MOCK.disabledLessonCode}`)
     expect(await screen.findByRole('table', { name: /학생별 지문 완료/ })).toBeInTheDocument()
     await vi.waitFor(() => expect(listCalls).toHaveLength(4))
     await vi.waitFor(() =>
-      expect(screen.queryByRole('heading', { name: /^단어시험/ })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('heading', { name: /^단어 채점/ })).not.toBeInTheDocument(),
     )
     expect(screen.queryByText('불러오는 중')).not.toBeInTheDocument()
     expect(warned).not.toHaveBeenCalled()
   })
 
-  // #177: 단어시험 API가 아직 운영에 없을 때(code 없는 404)·시험지 없는 회차(NOT_FOUND)도 숨긴다 — 기록은 남긴다
+  // #177: 단어 채점 API가 아직 운영에 없을 때(code 없는 404)·시험지 없는 회차(NOT_FOUND)도 숨긴다 — 기록은 남긴다
   it.each([
     [
       'NOT_FOUND',
@@ -186,12 +186,12 @@ describe('T-05 단어시험 묶음 숨김', () => {
     await vi.waitFor(() =>
       expect(warned).toHaveBeenCalledWith('[wordtest] teacher list 404 — hidden', logged),
     )
-    expect(screen.queryByRole('heading', { name: /^단어시험/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^단어 채점/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
-describe('T-05 단어시험 표(AI 채점)', () => {
+describe('T-05 단어 채점 표(AI 채점)', () => {
   beforeEach(() => {
     TEACHER_WORD_TEST_MOCK.gradingMode = 'ai'
   })
@@ -213,7 +213,7 @@ describe('T-05 단어시험 표(AI 채점)', () => {
   })
 })
 
-describe('단어시험 제출 상세(스스로 채점)', () => {
+describe('단어 채점 제출 상세(스스로 채점)', () => {
   it('표에서 점수를 누르면 상세: 머리·스스로 채점 알약·점수·고친 횟수·문항 표(번호/뜻/정답/학생 표시)', async () => {
     const user = userEvent.setup()
     await renderTable()
@@ -221,7 +221,7 @@ describe('단어시험 제출 상세(스스로 채점)', () => {
     await user.click(within(rowOf(s0.name)).getByRole('link', { name: '44 / 48' }))
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: `${s0.name} 단어시험` }),
+      await screen.findByRole('heading', { level: 1, name: `${s0.name} 단어 채점` }),
     ).toBeInTheDocument()
     expect(screen.getByText(/L2-B1-05 · 철자 쓰기 · 1회째 · 12\/19 19:10 제출/)).toBeInTheDocument()
     expect(screen.getByText('스스로 채점')).toBeInTheDocument()
@@ -281,7 +281,7 @@ describe('단어시험 제출 상세(스스로 채점)', () => {
   })
 })
 
-describe('단어시험 제출 상세(AI 채점)', () => {
+describe('단어 채점 제출 상세(AI 채점)', () => {
   beforeEach(() => {
     TEACHER_WORD_TEST_MOCK.gradingMode = 'ai'
   })
@@ -290,7 +290,7 @@ describe('단어시험 제출 상세(AI 채점)', () => {
     const [graded] = students()
     renderAt(detailPath(0, 'B'))
     expect(
-      await screen.findByRole('heading', { level: 1, name: `${graded.name} 단어시험` }),
+      await screen.findByRole('heading', { level: 1, name: `${graded.name} 단어 채점` }),
     ).toBeInTheDocument()
     expect(screen.getByText(/L2-B1-05 · 철자 쓰기 · 1회째 · 12\/19 19:10 제출/)).toBeInTheDocument()
     expect(screen.getByText('완료')).toBeInTheDocument()

@@ -94,10 +94,10 @@ export const COPY = {
   viewEmpty: '정답이 아직 없어요',
   viewEmptyDetail: '나중에 다시 와서 봐요',
   // 회차 허브(W-2, #219)
-  hubTitle: '단어시험',
+  hubTitle: '단어 채점',
   hubProgress: (total: number, done: number) => `${total}영역 중 ${done}영역 완료`,
-  hubAllDone: '이 회차 단어시험을 다 했어요',
-  hubEmpty: '이 회차에는 단어시험이 없어요',
+  hubAllDone: '이 회차 채점을 다 했어요',
+  hubEmpty: '이 회차에는 채점할 것이 없어요',
   hubTake: '사진 찍기',
   hubMark: '정답 보고 표시하기',
   hubView: '정답 보기',
@@ -112,14 +112,14 @@ export const COPY = {
   } satisfies Record<WordTestHubState, string>,
   /** 계약 밖 허브 state(#252) — 버튼 없이 이 줄만 */
   hubUnknown: '앱을 다시 열면 볼 수 있어요',
-  // 단어시험 목록(W-1, 하단 탭 "시험")
-  tab: '시험',
-  listTitle: '단어시험',
-  listCount: (n: number) => `시험지 ${n}회차`,
+  // 단어 채점 목록(W-1, 하단 탭 "채점") — 화면 이름은 #293에서 "단어시험"에서 바꿈
+  tab: '채점',
+  listTitle: '단어 채점',
+  listCount: (n: number) => `채점 ${n}회차`,
   today: '오늘',
-  takeTest: '시험 보기',
+  takeTest: '채점하기',
   openResult: '결과 보기',
-  stampNone: '시험 없음',
-  listEmpty: '아직 올릴 시험이 없어요',
-  listEmptySub: '선생님이 시험지를 준비하면 여기에 생겨요',
+  stampNone: '채점 없음',
+  listEmpty: '아직 채점할 회차가 없어요',
+  listEmptySub: '선생님이 정답을 준비하면 여기에 생겨요',
 } as const

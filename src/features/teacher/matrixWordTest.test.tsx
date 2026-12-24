@@ -16,7 +16,7 @@ import {
 import { renderRoutes } from '../../test/render'
 import { classWordTestMatrixQuery, type WordTestMatrix } from './wordTestApi'
 
-// T-03 단어시험 탭(#229). 목 서버의 오늘은 12/19 — 겨울 그린 A반 Day 1~5 열림, 6부터 수업 전.
+// T-03 단어 채점 탭(#229). 목 서버의 오늘은 12/19 — 겨울 그린 A반 Day 1~5 열림, 6부터 수업 전.
 // 목(B 영역, 학생 i): Day 2는 시험지 없음(hasTest false), Day 1은 AI 채점 제출(i+1)%5 — 완료·완료·채점 중·실패·안 냄,
 // Day 3~5는 스스로 채점 (i + 회차 자리 + 영역 순서)%5 — 표시 끝·표시 끝·표시 대기·표시 끝·안 냄.
 // B 표시 끝은 44/48(틀린 번호 4개), C는 13/15
@@ -54,30 +54,30 @@ const GREEN_A = {
 }
 const renderAt = (path: string) => renderRoutes(routes, { initialEntries: [path] })
 const wordTable = (section = 'B 철자 쓰기') =>
-  screen.findByRole('table', { name: `학생별 회차 단어시험 ${section} 결과` })
-const viewButton = (name: '듣기' | '단어시험') => screen.findByRole('button', { name })
+  screen.findByRole('table', { name: `학생별 회차 단어 채점 ${section} 결과` })
+const viewButton = (name: '듣기' | '단어 채점') => screen.findByRole('button', { name })
 /** 낭독 글자로 칸을 찾는다(보이는 글자의 부모 = 알약 또는 링크) */
 const cellOf = (label: string) => screen.getByText(label).parentElement as HTMLElement
 
-describe('T-03 단어시험 탭 — 전환', () => {
-  it('처음은 듣기, 단어시험 표를 미리 받아 전환을 보이고 누르면 같은 응답으로 그린다', async () => {
+describe('T-03 단어 채점 탭 — 전환', () => {
+  it('처음은 듣기, 단어 채점 표를 미리 받아 전환을 보이고 누르면 같은 응답으로 그린다', async () => {
     const user = userEvent.setup()
     const { router } = renderAt(MATRIX)
     await screen.findByRole('table', { name: '학생별 회차 청취 현황' })
     expect(await viewButton('듣기')).toHaveAttribute('aria-pressed', 'true')
     expect(wordTestUrls).toEqual(['?section=B'])
 
-    await user.click(await viewButton('단어시험'))
+    await user.click(await viewButton('단어 채점'))
     await wordTable()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      '겨울 그린 A반 단어시험 현황',
+      '겨울 그린 A반 단어 채점 현황',
     )
     expect(screen.getByRole('button', { name: /^B/ })).toHaveAttribute('aria-pressed', 'true')
     expect(router.state.location.search).toBe('?view=wordTest')
     // 미리 받은 응답을 쓰고 다시 부르지 않는다, 듣기 표도 다시 부르지 않는다
     expect(wordTestUrls).toEqual(['?section=B'])
     expect(listeningUrls).toEqual([''])
-    // 듣기 칩 대신 단어시험 칩(서버 summary)
+    // 듣기 칩 대신 단어 채점 칩(서버 summary)
     const summary = screen.getByRole('list', { name: '지금 회차 요약' })
     expect(
       within(summary)
@@ -111,23 +111,23 @@ describe('T-03 단어시험 탭 — 전환', () => {
       'aria-pressed',
       'true',
     )
-    expect(await viewButton('단어시험')).toHaveAttribute('aria-pressed', 'true')
+    expect(await viewButton('단어 채점')).toHaveAttribute('aria-pressed', 'true')
     expect(wordTestUrls).toEqual(['?section=D&fromSeq=9&toSeq=16'])
-    // 단어시험 보기에서는 듣기 표를 부르지 않는다
+    // 단어 채점 보기에서는 듣기 표를 부르지 않는다
     expect(listeningUrls).toEqual([])
   })
 
-  it('학원 단어시험이 꺼져 있으면(404 FEATURE_DISABLED) 전환 없이 듣기, 주소의 view도 지운다', async () => {
+  it('학원 단어 채점이 꺼져 있으면(404 FEATURE_DISABLED) 전환 없이 듣기, 주소의 view도 지운다', async () => {
     WORD_TEST_MOCK.featureEnabled = false
     const { router } = renderAt(`${MATRIX}?view=wordTest&section=C`)
     await screen.findByRole('table', { name: '학생별 회차 청취 현황' })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('겨울 그린 A반 청취 현황')
     expect(screen.queryByRole('group', { name: '보기' })).toBeNull()
-    expect(screen.queryByRole('group', { name: '단어시험 영역' })).toBeNull()
+    expect(screen.queryByRole('group', { name: '단어 채점 영역' })).toBeNull()
     expect(router.state.location.search).toBe('?section=C')
   })
 
-  it('단어시험 표를 못 받으면 오류 안내만, 칸 범례는 없다(#240)', async () => {
+  it('단어 채점 표를 못 받으면 오류 안내만, 칸 범례는 없다(#240)', async () => {
     const user = userEvent.setup()
     renderAt(`${MATRIX}?view=wordTest`)
     await wordTable()
@@ -139,7 +139,7 @@ describe('T-03 단어시험 탭 — 전환', () => {
     expect(screen.queryByRole('list', { name: '칸 모양 설명' })).not.toBeInTheDocument()
   })
 
-  it('summary가 null이면(지금 회차가 범위 밖·시험 없음) 단어시험 칩 없이 지금 회차만', async () => {
+  it('summary가 null이면(지금 회차가 범위 밖·시험 없음) 단어 채점 칩 없이 지금 회차만', async () => {
     server.use(
       http.get(WT, () =>
         HttpResponse.json({
@@ -163,7 +163,7 @@ describe('T-03 단어시험 탭 — 전환', () => {
   })
 })
 
-describe('T-03 단어시험 탭 — 칸', () => {
+describe('T-03 단어 채점 탭 — 칸', () => {
   it('점수·표시 대기·채점 중·실패·안 냄·시험 없음·수업 전을 서버 값 그대로', async () => {
     renderAt(`${MATRIX}?view=wordTest`)
     await wordTable()
@@ -185,8 +185,8 @@ describe('T-03 단어시험 탭 — 칸', () => {
     expect(cellOf(label(s0.name, 3, '안 냄'))).toHaveTextContent('—')
     expect(cellOf(label(s3.name, 1, '안 냄'))).toHaveAttribute('data-status', 'open')
     // 이 영역 시험 없음(hasTest false)·수업 전(opened false) — 빈 회색 알약
-    expect(cellOf(label(s0.name, 2, '시험 없음'))).toHaveAttribute('data-status', 'locked')
-    expect(cellOf(label(s0.name, 2, '시험 없음'))).not.toHaveTextContent('—')
+    expect(cellOf(label(s0.name, 2, '문항 없음'))).toHaveAttribute('data-status', 'locked')
+    expect(cellOf(label(s0.name, 2, '문항 없음'))).not.toHaveTextContent('—')
     expect(cellOf(label(s0.name, 6, '수업 전'))).toHaveAttribute('data-status', 'locked')
   })
 
@@ -211,7 +211,7 @@ describe('T-03 단어시험 탭 — 칸', () => {
       screen.queryByRole('link', { name: `${s0.name} Reading Day 3 B 철자 쓰기 안 냄` }),
     ).toBeNull()
     expect(
-      screen.queryByRole('link', { name: `${s0.name} Reading Day 2 B 철자 쓰기 시험 없음` }),
+      screen.queryByRole('link', { name: `${s0.name} Reading Day 2 B 철자 쓰기 문항 없음` }),
     ).toBeNull()
   })
 
@@ -271,14 +271,14 @@ describe('T-03 단어시험 탭 — 칸', () => {
     )
   })
 
-  it('칸 → 제출 상세 → "← 반 단어시험 현황"이 같은 탭·영역·묶음으로', async () => {
+  it('칸 → 제출 상세 → "← 반 단어 채점 현황"이 같은 탭·영역·묶음으로', async () => {
     const user = userEvent.setup()
     const { router } = renderAt(`${MATRIX}?view=wordTest&section=C`)
     await wordTable('C 짧은 글')
     const s0 = students()[0]
     await user.click(screen.getByRole('link', { name: `${s0.name} Reading Day 4 C 짧은 글 13/15` }))
 
-    const back = await screen.findByRole('link', { name: '← 겨울 그린 A반 단어시험 현황' })
+    const back = await screen.findByRole('link', { name: '← 겨울 그린 A반 단어 채점 현황' })
     expect(back).toHaveAttribute('href', `${MATRIX}?view=wordTest&section=C&group=1`)
     expect(await screen.findByText('13 / 15', { exact: false })).toBeInTheDocument()
 
@@ -301,7 +301,7 @@ describe('T-03 단어시험 탭 — 칸', () => {
   })
 })
 
-describe('T-03 단어시험 탭 — 쿼리 키', () => {
+describe('T-03 단어 채점 탭 — 쿼리 키', () => {
   it('숫자 id·영역·범위만(학생 이름 없음)', () => {
     expect(classWordTestMatrixQuery(12, 'B', undefined).queryKey).toEqual([
       'teacher',
@@ -323,7 +323,7 @@ describe('T-03 단어시험 탭 — 쿼리 키', () => {
 })
 
 // 정답만 보기(#252, BE #163) — 목: Day 1은 AI 채점 그대로, Day 3~5가 정답만 보기(제출함·안 냄)
-describe('T-03 단어시험 탭 — 정답만 보기', () => {
+describe('T-03 단어 채점 탭 — 정답만 보기', () => {
   it('제출함 칸은 완료 모양 알약 링크, 범례에 "제출함" 줄', async () => {
     TEACHER_WORD_TEST_MOCK.gradingMode = 'view'
     renderAt(`${MATRIX}?view=wordTest`)

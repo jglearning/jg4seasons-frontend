@@ -9,8 +9,8 @@ import { resetWordTestMock, WORD_TEST_MOCK } from '../../../mocks/wordTestData'
 import { renderRoutes } from '../../../test/render'
 import { COPY } from './wordTestCopy'
 
-// 단어시험 목록(W-1, #185 → #219) — 하단 탭 "시험", S-04와 같은 모양(맨 위 카드 + 묶음 도장판).
-// 시험 있는 회차 = 단어시험 회차 목록(GET /word-tests/lessons). 목: 열린 회차 1~5(오늘 5강), 2강은 시험지 없음
+// 단어 채점 목록(W-1, #185 → #219) — 하단 탭 "채점", S-04와 같은 모양(맨 위 카드 + 묶음 도장판).
+// 시험 있는 회차 = 단어 채점 회차 목록(GET /word-tests/lessons). 목: 열린 회차 1~5(오늘 5강), 2강은 시험지 없음
 const TEST_LESSONS = '*/api/v1/word-tests/lessons'
 let wordTestCalls: string[]
 
@@ -49,8 +49,8 @@ function problem(status: number, code: string) {
   )
 }
 
-describe('단어시험 목록(W-1)', () => {
-  it('하단 탭 "시험"으로 들어온다 — 탭 바(홈·회차 목록과 같은 것)에 있고, 이 화면에서는 켜져 있다', async () => {
+describe('단어 채점 목록(W-1)', () => {
+  it('하단 탭 "채점"으로 들어온다 — 탭 바(홈·회차 목록과 같은 것)에 있고, 이 화면에서는 켜져 있다', async () => {
     const user = userEvent.setup()
     // 회차 목록(S-04)에서 — 홈은 처음에 "홈 화면에 추가" 안내가 덮을 수 있다
     const { router } = renderRoutes(routes, { initialEntries: ['/lessons'] })
@@ -99,7 +99,7 @@ describe('단어시험 목록(W-1)', () => {
     expect(within(box).queryByRole('img', { name: /시험 \d+개 중/ })).not.toBeInTheDocument()
   })
 
-  it('맨 위 카드는 오늘 회차 + "시험 보기", 누르면 그 회차 허브', async () => {
+  it('맨 위 카드는 오늘 회차 + "채점하기", 누르면 그 회차 허브', async () => {
     const user = userEvent.setup()
     const { router } = renderList()
     await group()
@@ -111,7 +111,7 @@ describe('단어시험 목록(W-1)', () => {
     await user.click(within(card).getByRole('link', { name: new RegExp(COPY.takeTest) }))
 
     expect(router.state.location.pathname).toBe('/lessons/L2-B1-05/word-test')
-    expect(await screen.findByRole('heading', { name: 'Reading Day 5 단어시험' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Reading Day 5 단어 채점' })).toBeVisible()
   })
 
   it('오늘 회차에 시험이 없으면 맨 위 카드는 시험 있는 가장 최근 회차', async () => {
@@ -131,7 +131,7 @@ describe('단어시험 목록(W-1)', () => {
     await user.click(stamp(box, 3))
 
     expect(router.state.location.pathname).toBe('/lessons/L2-B1-03/word-test')
-    expect(await screen.findByRole('heading', { name: 'Reading Day 3 단어시험' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Reading Day 3 단어 채점' })).toBeVisible()
   })
 
   it('시험 있는 회차가 없으면(빈 목록) 빈 안내 — 판·오류 안내 없음', async () => {

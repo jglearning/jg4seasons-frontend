@@ -41,7 +41,7 @@ export function WordTestDetailPage() {
       {fromMatrix ? (
         // T-03 단어시험 탭에서 왔으면 같은 탭·영역·묶음으로(#229)
         <Link to={fromMatrix.to} className={styles.back}>
-          ← {`${klass?.name ?? fromMatrix.classTitle} 단어시험 현황`.trim()}
+          ← {`${klass?.name ?? fromMatrix.classTitle} 단어 채점 현황`.trim()}
         </Link>
       ) : (
         <Link
@@ -100,7 +100,7 @@ function DetailBody({
     <>
       <div className={styles.head}>
         <div>
-          <h1 className={styles.title}>{data.student.name} 단어시험</h1>
+          <h1 className={styles.title}>{data.student.name} 단어 채점</h1>
           <p className={styles.sub}>
             {data.lessonCode} · {SECTION_LABEL[data.section]} · {data.attemptNo}회째 ·{' '}
             {koreaTime(data.submittedAt)} 제출

@@ -5,17 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../../app/routes'
 import { resetAdminMock } from '../../../mocks/adminData'
 import { resetAuthMock, setMockSession } from '../../../mocks/handlers'
-import { LESSON_MOCK } from '../../../mocks/lessonData'
 import { server } from '../../../mocks/node'
 import { resetWordTestMock, WORD_TEST_MOCK } from '../../../mocks/wordTestData'
-import { hubQuery } from '../../../shared/wordTestHub'
 import { hold } from '../../../test/hold'
 import { renderRoutes } from '../../../test/render'
 import { testLessonsQuery } from './wordTestApi'
 
-// 단어시험 진입점은 학원 설정(features.wordTest·허용 반)만 따른다(#227 — 코드 스위치 #191 삭제).
-// 학생 진입점 셋: 홈 진입 줄·S-05 진입 줄(허브 조회)·하단 "시험" 탭(단어시험 회차 목록 조회).
-// 기능 꺼짐·허용 반 밖이면 서버가 404 FEATURE_DISABLED — 셋 다 없다. 교사 T-05 묶음 숨김은 teacher/wordtest 테스트가 본다
+// 단어 채점 진입점은 학원 설정(features.wordTest·허용 반)만 따른다(#227 — 코드 스위치 #191 삭제).
+// 학생 진입점 둘: 홈 진입 줄(허브 조회)·하단 "채점" 탭(단어 채점 회차 목록 조회). S-05 진입 줄은 #293에서 뺐다.
+// 기능 꺼짐·허용 반 밖이면 서버가 404 FEATURE_DISABLED — 둘 다 없다. 교사 T-05 묶음 숨김은 teacher/wordtest 테스트가 본다
 
 beforeEach(() => {
   localStorage.clear()
@@ -35,25 +33,25 @@ const tabLabels = () =>
     .map((tab) => tab.textContent)
 
 describe('학원 기능 켜짐', () => {
-  it('홈: 진입 줄과 하단 탭 네 칸(홈·회차·단어·시험), 시험 탭을 누르면 단어시험 목록', async () => {
+  it('홈: 진입 줄과 하단 탭 네 칸(홈·회차·단어·채점), 채점 탭을 누르면 단어 채점 목록', async () => {
     const user = userEvent.setup()
     renderRoutes(routes, { initialEntries: ['/'] })
-    expect(await screen.findByRole('link', { name: /^단어시험/ })).toBeInTheDocument()
-    const exam = await within(screen.getByRole('navigation')).findByRole('link', { name: '시험' })
+    expect(await screen.findByRole('link', { name: /^단어 채점/ })).toBeInTheDocument()
+    const exam = await within(screen.getByRole('navigation')).findByRole('link', { name: '채점' })
     expect(exam).toHaveAttribute('href', '/word-tests')
     // 회차 탭은 밀린 수 배지 글자가 붙는다("2회차")
     expect(tabLabels()).toHaveLength(4)
 
     await user.click(exam)
-    expect(await screen.findByRole('heading', { level: 1, name: '단어시험' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '단어 채점' })).toBeInTheDocument()
   })
 
-  it('시험 회차 목록을 받는 중·못 받으면 탭은 세 칸(누를 수 없는 탭을 두지 않음)', async () => {
+  it('채점 회차 목록을 받는 중·못 받으면 탭은 세 칸(누를 수 없는 탭을 두지 않음)', async () => {
     server.use(http.get('*/api/v1/word-tests/lessons', () => hold()))
     renderRoutes(routes, { initialEntries: ['/'] })
     await screen.findByText('오늘 단어')
     expect(tabLabels()).toHaveLength(3)
-    expect(screen.queryByRole('link', { name: '시험' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '채점' })).not.toBeInTheDocument()
   })
 })
 
@@ -78,7 +76,7 @@ describe('학원 기능 꺼짐·허용 반 밖(404 FEATURE_DISABLED)', () => {
     })
     await act(async () => {})
 
-    expect(screen.queryByRole('link', { name: /^단어시험/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^단어 채점/ })).not.toBeInTheDocument()
     const tabs = tabLabels()
     expect(tabs).toHaveLength(3)
     expect(tabs[0]).toMatch(/^홈$/)
@@ -105,17 +103,5 @@ describe('학원 기능 꺼짐·허용 반 밖(404 FEATURE_DISABLED)', () => {
     await screen.findByText('오늘 단어')
     expect(listCalls).toBe(1)
     expect(tabLabels()).toHaveLength(3)
-  })
-
-  it('회차 화면(S-05): 진입 줄이 없다', async () => {
-    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
-    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
-    const { client } = renderRoutes(routes, { initialEntries: [`/lessons/${LESSON_MOCK.code}`] })
-    expect(await screen.findByRole('region', { name: /^지문 \d+ 듣기$/ })).toBeInTheDocument()
-    await vi.waitFor(() =>
-      expect(client.getQueryState(hubQuery(LESSON_MOCK.code).queryKey)?.status).toBe('error'),
-    )
-    await act(async () => {})
-    expect(screen.queryByRole('link', { name: /^단어시험/ })).not.toBeInTheDocument()
   })
 })
