@@ -683,7 +683,7 @@ describe('영역별 제출(#219)', () => {
 
   it('모르는 영역 글자는 허브로', async () => {
     const { router } = renderRoutes(routes, { initialEntries: [`/lessons/${CODE}/word-test/x`] })
-    await screen.findByRole('heading', { level: 1, name: /단어시험$/ })
+    await screen.findByRole('heading', { level: 1, name: /단어 채점$/ })
     expect(router.state.location.pathname).toBe(`/lessons/${CODE}/word-test`)
   })
 

@@ -94,7 +94,7 @@ export function WordTestMatrixTable({
 
   return (
     <Table
-      caption={`학생별 회차 단어시험 ${sectionName} 결과`}
+      caption={`학생별 회차 단어 채점 ${sectionName} 결과`}
       columns={columns}
       rows={data.students}
       rowKey={(s) => s.id}
@@ -157,7 +157,7 @@ export function WordTestLegend({ data }: { data: WordTestMatrix }) {
         <StatusPill status="locked" shape="cell">
           {null}
         </StatusPill>
-        수업 전·이 영역 시험 없음
+        수업 전·이 영역 문항 없음
       </li>
     </ul>
   )

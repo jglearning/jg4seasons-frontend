@@ -23,7 +23,6 @@ import { SentenceRow } from '../../shared/ui/SentenceRow'
 import { StatusPanel } from '../../shared/ui/StatusPanel'
 import { StudentLayout } from '../../shared/ui/StudentLayout'
 import { VoiceButton, VoiceSheet } from '../../shared/ui/VoiceSheet'
-import { WordTestEntry } from '../../shared/ui/WordTestEntry'
 import type { FlushResult } from './flushApi'
 import { lessonQuery, type LessonDetail, type Passage, type Voice } from './lessonApi'
 import { mergeRanges } from './listeningTracker'
@@ -399,10 +398,6 @@ function LessonBody({
             ))}
           </ol>
         )}
-
-        {/* 단어시험 진입 줄(#219) — 이 회차 허브로. 시험이 없거나 기능이 꺼져 있으면 WordTestEntry가 숨긴다.
-            .screen 안에 두어야 고정 하단 바 자리(padding-bottom) 위에 놓인다 */}
-        <WordTestEntry lessonCode={code} />
       </div>
 
       <div className={styles.bottom}>

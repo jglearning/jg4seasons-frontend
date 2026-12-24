@@ -42,7 +42,7 @@ type View = 'listening' | 'wordTest'
 
 const VIEW_OPTIONS: { id: View; label: string }[] = [
   { id: 'listening', label: '듣기' },
-  { id: 'wordTest', label: '단어시험' },
+  { id: 'wordTest', label: '단어 채점' },
 ]
 
 /** 처음 영역은 B(철자 쓰기 — 1단계부터 있던 영역, 12/12 동섭) */
@@ -124,7 +124,7 @@ export function MatrixPage() {
   const firstSeq = shown?.sessions[0]?.seq
   const shownGroup =
     group ?? (firstSeq === undefined ? undefined : Math.ceil(firstSeq / GROUP_SIZE))
-  const title = view === 'wordTest' ? '단어시험 현황' : '청취 현황'
+  const title = view === 'wordTest' ? '단어 채점 현황' : '청취 현황'
   const summary = view === 'wordTest' ? wordTest.data?.summary : undefined
 
   // 담당이 아니거나 없는 반이면 목록에 없다 → 머리글은 비우고, 매트릭스 응답(403·404) 문구를 보인다
@@ -254,7 +254,7 @@ export function MatrixPage() {
           {view === 'wordTest' && (
             <div className={styles.groups}>
               <ModeTabs
-                label="단어시험 영역"
+                label="단어 채점 영역"
                 options={SECTIONS.map((s) => ({ id: s, label: s, sub: SECTION_LABEL[s] }))}
                 selected={section}
                 onSelect={(s) => setParam('section', s)}

@@ -65,7 +65,7 @@ export function WordTestSection({ classId, lessonCode }: { classId: number; less
   return (
     <section className={styles.wordTest} aria-labelledby={headingId}>
       <h2 className={styles.sectionTitle}>
-        <span id={headingId}>단어시험</span>
+        <span id={headingId}>단어 채점</span>
         {loaded && missing.length > 0 && (
           <span className={styles.wordTestMissing}>
             {missing.map((s) => `${s} ${SECTION_LABEL[s]}`).join(' · ')}: 이 회차 문항 없음
@@ -132,7 +132,7 @@ function WordTestTable({
   return (
     <>
       <Table
-        caption="학생별 단어시험 영역 결과"
+        caption="학생별 단어 채점 영역 결과"
         columns={columns}
         rows={rows}
         rowKey={(r) => r.studentId}

@@ -61,7 +61,7 @@ export function wordTestCellLook(
     return { kind: 'pill', look, label: look.text }
   }
   if (!session.opened) return { kind: 'empty', label: '수업 전' }
-  if (!session.hasTest) return { kind: 'empty', label: '시험 없음' }
+  if (!session.hasTest) return { kind: 'empty', label: '문항 없음' }
   return { kind: 'none', label: '안 냄' }
 }
 

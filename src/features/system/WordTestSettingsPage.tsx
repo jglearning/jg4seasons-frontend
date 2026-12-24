@@ -176,14 +176,14 @@ function WordTestForm({
     <>
       <div className={styles.head}>
         <div>
-          <h1 className={styles.title}>단어시험 설정</h1>
+          <h1 className={styles.title}>단어 채점 설정</h1>
           <p className={styles.sub}>
             {academyName} · {wordTestSummary(settings)}
           </p>
         </div>
       </div>
       <p className={styles.panel}>
-        켜 둔 반 학생에게만 단어시험 탭이 보입니다. 꺼 두면 모든 반에서 보이지 않습니다.
+        켜 둔 반 학생에게만 채점 탭이 보입니다. 꺼 두면 모든 반에서 보이지 않습니다.
       </p>
       {settings.enabled && settings.classIds === null && (
         <p className={styles.notice}>
@@ -199,7 +199,7 @@ function WordTestForm({
               checked={enabled}
               onChange={(e) => toggleEnabled(e.target.checked)}
             />
-            단어시험 켜기
+            단어 채점 켜기
           </label>
           {!enabled && (
             <p className={styles.note}>꺼져 있는 동안 채점 방식과 반은 바꿀 수 없습니다</p>
@@ -218,7 +218,7 @@ function WordTestForm({
             disabled={!enabled}
           />
           {/* 서버는 이미 낸 제출을 그때 방식으로 둔다(BE #143) */}
-          <p className={styles.note}>채점 방식을 바꾸면 새로 내는 시험부터 적용됩니다</p>
+          <p className={styles.note}>채점 방식을 바꾸면 새로 올리는 사진부터 적용됩니다</p>
         </div>
 
         <section aria-labelledby="word-test-classes-title">

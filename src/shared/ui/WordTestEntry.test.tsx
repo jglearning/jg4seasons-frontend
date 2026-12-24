@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
@@ -11,7 +11,7 @@ import { hold } from '../../test/hold'
 import { renderRoutes } from '../../test/render'
 import { hubQuery, type WordTestHub } from '../wordTestHub'
 
-// 단어시험 진입 줄(#173 → #219) — 홈 "오늘 단어" 아래와 S-05. 허브 조회(…/hub)가 성공하고 문항 있는 영역이
+// 단어 채점 진입 줄(#173 → #219) — 홈 "오늘 단어" 아래(S-05에서는 #293에서 뺌). 허브 조회(…/hub)가 성공하고 문항 있는 영역이
 // 있을 때만, 그 밖은 숨기고 화면은 그대로. 누르면 회차 허브
 const HUB = '*/api/v1/word-tests/lessons/:code/hub'
 let hubCalls: string[]
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 const todayCode = () => buildHome().words!.lessonCode
-const entry = () => screen.queryByRole('link', { name: /^단어시험/ })
+const entry = () => screen.queryByRole('link', { name: /^단어 채점/ })
 /** 홈이 그려졌다(오늘 단어 상자) */
 const homeShown = () => screen.findByRole('link', { name: /오늘 단어/ })
 
@@ -60,23 +60,23 @@ function hubOf(...states: WordTestHub['sections'][number]['state'][]): WordTestH
   }
 }
 
-describe('홈 단어시험 진입 줄', () => {
+describe('홈 단어 채점 진입 줄', () => {
   it('오늘 단어 회차의 허브를 조회하고, 허브로 가는 줄 + "n영역 중 m영역 완료"', async () => {
     seedSelfSubmission(todayCode(), 'A', [1])
     renderHome()
     await homeShown()
-    const link = await screen.findByRole('link', { name: /^단어시험/ })
+    const link = await screen.findByRole('link', { name: /^단어 채점/ })
     expect(link).toHaveAttribute('href', `/lessons/${todayCode()}/word-test`)
     // 목: 오늘 회차(L2-B1-05)는 D 문항 없음 → 분모 3
     expect(link).toHaveTextContent('3영역 중 1영역 완료')
     expect(hubCalls).toEqual([`/api/v1/word-tests/lessons/${todayCode()}/hub`])
   })
 
-  it('문항 있는 영역이 모두 done이면 "이 회차 단어시험을 다 했어요"', async () => {
+  it('문항 있는 영역이 모두 done이면 "이 회차 채점을 다 했어요"', async () => {
     server.use(http.get(HUB, () => HttpResponse.json(hubOf('done', 'done', 'unavailable', 'done'))))
     renderHome()
-    expect(await screen.findByRole('link', { name: /^단어시험/ })).toHaveTextContent(
-      '이 회차 단어시험을 다 했어요',
+    expect(await screen.findByRole('link', { name: /^단어 채점/ })).toHaveTextContent(
+      '이 회차 채점을 다 했어요',
     )
   })
 
@@ -143,33 +143,28 @@ describe('홈 단어시험 진입 줄', () => {
       ),
     )
     renderHome()
-    const link = await screen.findByRole('link', { name: /^단어시험/ })
+    const link = await screen.findByRole('link', { name: /^단어 채점/ })
     expect(link).toHaveAttribute('href', '/lessons/L2-B1-04/word-test')
     expect(hubCalls).toEqual(['/api/v1/word-tests/lessons/L2-B1-04/hub'])
   })
 })
 
-describe('S-05 회차 화면 단어시험 진입 줄(#219)', () => {
+describe('S-05 회차 화면(#293)', () => {
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
   })
 
-  it('그 회차의 허브로 가는 줄', async () => {
-    renderRoutes(routes, { initialEntries: [`/lessons/${LESSON_MOCK.code}`] })
-    const link = await screen.findByRole('link', { name: /^단어시험/ })
-    expect(link).toHaveAttribute('href', `/lessons/${LESSON_MOCK.code}/word-test`)
-    expect(within(link).getByText('3영역 중 0영역 완료')).toBeInTheDocument()
-  })
-
-  it('기능이 꺼져 있으면(404 FEATURE_DISABLED) 줄이 없고 회차 화면은 그대로', async () => {
-    server.use(http.get(HUB, () => problem(404, 'FEATURE_DISABLED')))
+  it('진입 줄이 없고 허브도 조회하지 않는다', async () => {
     const { client } = renderRoutes(routes, { initialEntries: [`/lessons/${LESSON_MOCK.code}`] })
-    await screen.findByRole('heading', { level: 1 })
-    await waitFor(() =>
-      expect(client.getQueryState(hubQuery(LESSON_MOCK.code).queryKey)?.status).toBe('error'),
-    )
+    // 문장 목록까지 그려진 뒤(진입 줄이 있던 자리는 그 아래)
+    expect(await screen.findByRole('region', { name: /^지문 \d+ 듣기$/ })).toBeInTheDocument()
+    await act(async () => {})
     expect(entry()).not.toBeInTheDocument()
+    expect(
+      client.getQueryCache().findAll({ queryKey: ['student', 'wordTest', 'hub'] }),
+    ).toHaveLength(0)
+    expect(hubCalls).toHaveLength(0)
   })
 })

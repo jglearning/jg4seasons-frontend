@@ -10,7 +10,7 @@ import { hold } from '../../test/hold'
 import { renderRoutes } from '../../test/render'
 import type { WordTestSettings } from './systemApi'
 
-// O-05 학원 단어시험 설정(#231, BE #143) — 켜기·채점 방식·쓰는 반, PUT 한 번
+// O-05 학원 단어 채점 설정(#231, BE #143) — 켜기·채점 방식·쓰는 반, PUT 한 번
 
 let puts: unknown[]
 
@@ -33,7 +33,7 @@ afterEach(() => {
 
 const SETTINGS = '*/api/v1/system/academies/:id/word-test'
 const save = () => screen.getByRole('button', { name: '저장' })
-const enable = () => screen.getByRole('checkbox', { name: '단어시험 켜기' })
+const enable = () => screen.getByRole('checkbox', { name: '단어 채점 켜기' })
 const classBox = (name: string) => screen.getByRole('checkbox', { name: `${name} 선택` })
 const radio = (name: string) => screen.getByRole('radio', { name })
 // 줄마다 [반, 상태, 학생 수]
@@ -50,7 +50,7 @@ const rows = () =>
 
 async function open(id = 1) {
   renderRoutes(routes, { initialEntries: [`/system/academies/${id}/word-test`] })
-  await screen.findByRole('heading', { name: '단어시험 설정', level: 1 })
+  await screen.findByRole('heading', { name: '단어 채점 설정', level: 1 })
   return userEvent.setup()
 }
 
@@ -61,16 +61,16 @@ function problem(status: number, code: string, title: string, detail?: string) {
   )
 }
 
-describe('O-03 학원 상세의 단어시험 묶음', () => {
+describe('O-03 학원 상세의 단어 채점 묶음', () => {
   it('상태 한 줄(서버 값 그대로)과 설정 링크 → O-05', async () => {
     const user = userEvent.setup()
     renderRoutes(routes, { initialEntries: ['/system/academies/1'] })
-    const section = await screen.findByRole('region', { name: '단어시험' })
+    const section = await screen.findByRole('region', { name: '단어 채점' })
     expect(await within(section).findByText('켜짐 · 스스로 채점 · 반 2개')).toBeInTheDocument()
 
-    await user.click(within(section).getByRole('link', { name: '단어시험 설정 →' }))
+    await user.click(within(section).getByRole('link', { name: '단어 채점 설정 →' }))
     expect(
-      await screen.findByRole('heading', { name: '단어시험 설정', level: 1 }),
+      await screen.findByRole('heading', { name: '단어 채점 설정', level: 1 }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '← JEY 어학원' })).toHaveAttribute(
       'href',
@@ -80,18 +80,20 @@ describe('O-03 학원 상세의 단어시험 묶음', () => {
 
   it('학원 전체(classIds null)는 "학원 전체 반"으로', async () => {
     renderRoutes(routes, { initialEntries: ['/system/academies/2'] })
-    const section = await screen.findByRole('region', { name: '단어시험' })
+    const section = await screen.findByRole('region', { name: '단어 채점' })
     expect(await within(section).findByText('켜짐 · AI 채점 · 학원 전체 반')).toBeInTheDocument()
   })
 })
 
-describe('O-05 단어시험 설정', () => {
+describe('O-05 단어 채점 설정', () => {
   it('지금 설정을 그대로 채운다 — 운영 중이 아닌 반은 고를 수 없다', async () => {
     await open()
     expect(screen.getByText('JEY 어학원 · 켜짐 · 스스로 채점 · 반 2개')).toBeInTheDocument()
     expect(enable()).toBeChecked()
     expect(radio('스스로 채점')).toBeChecked()
-    expect(screen.getByText('채점 방식을 바꾸면 새로 내는 시험부터 적용됩니다')).toBeInTheDocument()
+    expect(
+      screen.getByText('채점 방식을 바꾸면 새로 올리는 사진부터 적용됩니다'),
+    ).toBeInTheDocument()
     expect(rows()).toEqual([
       ['블루 A', '운영 중', '2명'],
       ['그린 B', '운영 중', '3명'],
@@ -116,7 +118,7 @@ describe('O-05 단어시험 설정', () => {
     expect(screen.getByText('JEY 어학원 · 켜짐 · AI 채점 · 반 2개')).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: '← JEY 어학원' }))
-    const section = await screen.findByRole('region', { name: '단어시험' })
+    const section = await screen.findByRole('region', { name: '단어 채점' })
     expect(await within(section).findByText('켜짐 · AI 채점 · 반 2개')).toBeInTheDocument()
   })
 

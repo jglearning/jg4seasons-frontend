@@ -284,11 +284,11 @@ function AcademyBody({ id, data }: { id: number; data: AcademyDetail }) {
 
       <section className={styles.section} aria-labelledby="word-test-title">
         <h2 id="word-test-title" className={styles.sectionTitle}>
-          단어시험
+          단어 채점
         </h2>
         <WordTestStatus id={id} />
         <Link to={`/system/academies/${id}/word-test`} className={styles.inlineLink}>
-          단어시험 설정 →
+          단어 채점 설정 →
         </Link>
       </section>
 
