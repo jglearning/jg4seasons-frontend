@@ -2,15 +2,11 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from '
 import { dropIndex, edgeScroll, isStacked, type Box } from './classOrder'
 
 // T-02 반 카드 끌기(#302). 브라우저 기본 끌어 놓기는 터치에서 동작하지 않고 끄는 중 화면도 따라가지 않아
-// 포인터 이벤트로 직접 처리한다 — 마우스·펜은 손잡이를 잡고 조금 움직이면, 터치는 카드를 길게 누르면 시작.
+// 포인터 이벤트로 직접 처리한다 — 마우스·펜·터치 모두 손잡이를 잡고 조금 움직이면 시작(#304: 집는 곳은 손잡이 하나).
 // 끄는 동안 카드는 포인터를 따라가고(transform), 화면 위·아래 가장자리에서는 그쪽으로 스크롤한다
 
-/** 터치: 이만큼 누르고 있으면 카드가 집힌다 */
-export const LONG_PRESS_MS = 400
 /** 손잡이: 이만큼 움직이면 끌기 시작(그 전에 떼면 그냥 누른 것) */
 const MOVE_SLOP = 4
-/** 터치: 집히기 전에 이만큼 움직이면 화면을 넘기려는 것 */
-const HOLD_SLOP = 10
 
 /** 끄는 중인 카드: 자리 번호, 포인터를 따라간 거리, 놓일 자리(끼워 넣을 번호) */
 export type CardDrag = {
@@ -41,7 +37,8 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
 
   useEffect(() => {
     if (!enabled) return
-    // 집은 뒤에는 화면이 따라 넘어가지 않게. iOS는 터치가 시작된 뒤에 붙인 리스너로는 막지 못해 미리 붙여 둔다
+    // 집은 뒤에는 화면이 따라 넘어가지 않게(손잡이의 touch-action: none에 더해 한 번 더).
+    // iOS는 터치가 시작된 뒤에 붙인 리스너로는 막지 못해 미리 붙여 둔다
     const lockScroll = (event: TouchEvent) => {
       if (session.current?.active && event.cancelable) event.preventDefault()
     }
@@ -52,7 +49,8 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
     }
   }, [enabled])
 
-  function press(index: number, event: PointerEvent, mode: 'move' | 'hold') {
+  /** 손잡이를 눌렀다 — 조금 움직이면 끌기 */
+  function press(index: number, event: PointerEvent) {
     if (!enabled || session.current !== null || event.button !== 0 || !event.isPrimary) return
     const pointerId = event.pointerId
     const start = { x: event.clientX, y: event.clientY }
@@ -61,7 +59,6 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
     let boxes: Box[] = []
     let origin = { x: 0, y: 0 }
     let insertAt = index
-    let timer: number | undefined
     let frame: number | undefined
     const listeners = new AbortController()
     const on = { signal: listeners.signal }
@@ -69,7 +66,6 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
     session.current = state
 
     function finish() {
-      window.clearTimeout(timer)
       if (frame !== undefined) cancelAnimationFrame(frame)
       listeners.abort()
       session.current = null
@@ -127,10 +123,7 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
         if (e.pointerId !== pointerId) return
         at = { x: e.clientX, y: e.clientY }
         if (state.active) return update()
-        const far = Math.hypot(at.x - start.x, at.y - start.y)
-        if (mode === 'move') {
-          if (far >= MOVE_SLOP) begin()
-        } else if (far > HOLD_SLOP) finish()
+        if (Math.hypot(at.x - start.x, at.y - start.y) >= MOVE_SLOP) begin()
       },
       on,
     )
@@ -161,23 +154,9 @@ export function useCardDrag({ enabled, listRef, onDrop }: Options) {
     window.addEventListener('pointercancel', (e) => e.pointerId === pointerId && finish(), on)
     window.addEventListener('keydown', (e) => e.key === 'Escape' && finish(), on)
     window.addEventListener('blur', finish, on)
-    // 누르고 있는 동안 글자 선택·길게 누르기 메뉴가 끼어들지 않게
+    // 누르고 있는 동안 글자 선택이 끼어들지 않게
     window.addEventListener('selectstart', (e) => e.preventDefault(), on)
-    if (event.pointerType === 'touch')
-      window.addEventListener('contextmenu', (e) => e.preventDefault(), on)
-
-    if (mode === 'hold') timer = window.setTimeout(begin, LONG_PRESS_MS)
   }
 
-  return {
-    drag,
-    /** 손잡이: 잡고 조금 움직이면 끌기(마우스·펜·터치 모두) */
-    onHandlePointerDown: (index: number, event: PointerEvent) => press(index, event, 'move'),
-    /** 카드: 터치로 길게 누르면 끌기. 링크·버튼 위는 그 조작이 먼저다 */
-    onCardPointerDown: (index: number, event: PointerEvent) => {
-      if (event.pointerType !== 'touch') return
-      if ((event.target as Element).closest('a, button, input, select, textarea')) return
-      press(index, event, 'hold')
-    },
-  }
+  return { drag, onHandlePointerDown: press }
 }

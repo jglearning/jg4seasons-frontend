@@ -149,11 +149,18 @@
   pointer-events: none;
 }
 
-/* 터치는 카드를 길게 눌러 집는다(#302) — 그동안 글자 선택·길게 누르기 메뉴가 뜨지 않게 */
+/* 터치 기기는 손잡이 누르는 영역만 44px로(#304) — 점 그림과 카드 배치는 그대로 */
 @media (pointer: coarse) {
-  .orderable {
+  .orderHandle {
+    position: relative;
     -webkit-touch-callout: none;
     user-select: none;
+  }
+
+  .orderHandle::after {
+    position: absolute;
+    inset: -8px;
+    content: '';
   }
 }
 
