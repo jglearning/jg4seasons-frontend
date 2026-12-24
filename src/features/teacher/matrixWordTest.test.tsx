@@ -72,7 +72,10 @@ describe('T-03 단어 채점 탭 — 전환', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       '겨울 그린 A반 단어 채점 현황',
     )
-    expect(screen.getByRole('button', { name: /^B/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /^B/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     expect(router.state.location.search).toBe('?view=wordTest')
     // 미리 받은 응답을 쓰고 다시 부르지 않는다, 듣기 표도 다시 부르지 않는다
     expect(wordTestUrls).toEqual(['?section=B'])
@@ -90,7 +93,7 @@ describe('T-03 단어 채점 탭 — 전환', () => {
     const user = userEvent.setup()
     const { router } = renderAt(`${MATRIX}?view=wordTest`)
     await wordTable()
-    await user.click(screen.getByRole('button', { name: /^C/ }))
+    await user.click(await screen.findByRole('button', { name: /^C/ }))
     await wordTable('C 짧은 글')
     expect(wordTestUrls).toEqual(['?section=B', '?section=C'])
     expect(router.state.location.search).toBe('?view=wordTest&section=C')
@@ -106,7 +109,10 @@ describe('T-03 단어 채점 탭 — 전환', () => {
   it('주소 쿼리(보기·영역·묶음)로 시작하면 그 탭·영역·묶음', async () => {
     renderAt(`${MATRIX}?view=wordTest&section=D&group=2`)
     await wordTable('D 관련어')
-    expect(screen.getByRole('button', { name: /^D/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /^D/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     expect(await screen.findByRole('button', { name: /겨울 2/ })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -134,7 +140,7 @@ describe('T-03 단어 채점 탭 — 전환', () => {
     expect(screen.getByRole('list', { name: '칸 모양 설명' })).toBeInTheDocument()
 
     server.use(http.get(WT, () => HttpResponse.json({ title: '서버 오류' }, { status: 500 })))
-    await user.click(screen.getByRole('button', { name: /^C/ }))
+    await user.click(await screen.findByRole('button', { name: /^C/ }))
     expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: '칸 모양 설명' })).not.toBeInTheDocument()
   })
@@ -285,7 +291,10 @@ describe('T-03 단어 채점 탭 — 칸', () => {
     await user.click(back)
     await wordTable('C 짧은 글')
     expect(router.state.location.search).toBe('?view=wordTest&section=C&group=1')
-    expect(screen.getByRole('button', { name: /^C/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /^C/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     expect(await screen.findByRole('button', { name: /겨울 1/ })).toHaveAttribute(
       'aria-pressed',
       'true',

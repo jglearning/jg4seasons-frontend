@@ -57,7 +57,7 @@ describe('단어 채점 목록(W-1)', () => {
     await screen.findByRole('heading', { name: /Book 1/ })
     const tabs = screen.getByRole('navigation', { name: '주 메뉴' })
 
-    await user.click(within(tabs).getByRole('link', { name: COPY.tab }))
+    await user.click(await within(tabs).findByRole('link', { name: COPY.tab }))
 
     expect(router.state.location.pathname).toBe('/word-tests')
     await group()

@@ -68,7 +68,7 @@ describe('T-04 학생 상세', () => {
     renderAt('/teacher/classes/12/students/301')
     expect(await screen.findByRole('heading', { name: '김민준', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('A중 · 중1 · 마지막 로그인 11/6 18:00')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '← 겨울 그린 A반 청취 현황' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: '← 겨울 그린 A반 청취 현황' })).toHaveAttribute(
       'href',
       '/teacher/classes/12',
     )
@@ -492,7 +492,7 @@ describe('T-06 진도표', () => {
     const t = await table()
     expect(within(t).getAllByRole('row')).toHaveLength(1 + 24)
     expect(
-      screen.getByRole('heading', { name: '겨울 그린 A반 진도표', level: 1 }),
+      await screen.findByRole('heading', { name: '겨울 그린 A반 진도표', level: 1 }),
     ).toBeInTheDocument()
 
     const first = within(t).getByRole('row', { name: /^1회/ })
@@ -631,7 +631,7 @@ describe('T-06 진도표', () => {
     expect(screen.queryByRole('region', { name: '5회 휴강' })).not.toBeInTheDocument()
 
     // 매트릭스로 가면 머리글은 회차 번호 — Day 5 열이 밀린 날짜(12/22), 휴강 행은 열이 없다
-    await user.click(screen.getByRole('link', { name: '← 겨울 그린 A반 청취 현황' }))
+    await user.click(await screen.findByRole('link', { name: '← 겨울 그린 A반 청취 현황' }))
     const matrix = await screen.findByRole('table', { name: '학생별 회차 청취 현황' })
     const headers = within(matrix)
       .getAllByRole('columnheader')
