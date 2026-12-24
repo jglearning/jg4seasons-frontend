@@ -802,6 +802,23 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       return HttpResponse.json<Schemas['ClassListResponse']>({ items, total: items.length })
     }),
 
+    // 반 순서 저장(BE #180) — 관리자만. 배열 순서가 곧 화면 순서(교사 반 목록·반 관리가 같이 따른다).
+    // 보낸 반을 순서대로 앞에, 빠진 반은 그 뒤에 기존 순서대로. 없는 반이 섞이면 404(아무것도 안 바뀜)
+    http.put('*/api/v1/admin/classes/order', async ({ request }) => {
+      await delay()
+      const scope = manageScope(request)
+      if (scope instanceof Response) return scope
+      if (scope.role !== 'admin') return problem(request, 403, 'FORBIDDEN', '권한이 없습니다')
+      const body = await readJson(request)
+      const order = ids(body.classIds)
+      if (order.length === 0 || new Set(order).size !== order.length)
+        return validation(request, [{ field: 'classIds', message: '반을 한 번씩만 보내 주세요' }])
+      if (order.some((id) => !classes.some((c) => c.id === id))) return notFoundClass(request)
+      const sent = order.map((id) => classes.find((c) => c.id === id) as Class)
+      classes = [...sent, ...classes.filter((c) => !order.includes(c.id))]
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.get('*/api/v1/admin/classes/:id', async ({ request, params }) => {
       await delay()
       const scope = manageScope(request)

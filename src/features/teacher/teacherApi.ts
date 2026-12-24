@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import { api } from '../../api'
-import { unwrap } from '../../api/errors'
+import { unwrap, unwrapVoid } from '../../api/errors'
 import type { components } from '../../api/generated/schema'
 
 // 교사 반 목록(03 §4.1)·청취 현황 매트릭스(§4.2).
@@ -29,6 +29,14 @@ export const teacherClassesQuery = queryOptions({
   queryKey: ['teacher', 'classes'],
   queryFn: () => unwrap(api.GET('/api/v1/teacher/classes')),
 })
+
+/**
+ * 반 순서 저장(BE #180) — 관리자만. 보낸 순서대로 매기고, 빠진 반은 그 뒤에 기존 순서대로.
+ * 반 목록이 그 사이 바뀌었으면(끝난 반·없는 반 id) 404, 아무것도 바뀌지 않는다
+ */
+export function saveClassOrder(classIds: readonly number[]) {
+  return unwrapVoid(api.PUT('/api/v1/admin/classes/order', { body: { classIds: [...classIds] } }))
+}
 
 /** 쿼리 키는 숫자만(학생 이름을 넣지 않는다) */
 export function matrixQuery(classId: number, range: SeqRange | undefined) {

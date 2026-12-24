@@ -10,7 +10,7 @@ export interface paths {
         };
         /**
          * 반 목록
-         * @description id 순, 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)
+         * @description 관리자가 정한 순서(순서 변경으로 저장한 순서, 새 반은 맨 뒤), 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)
          */
         get: operations["listClasses"];
         put?: never;
@@ -34,10 +34,30 @@ export interface paths {
         };
         /**
          * 반 고르기
-         * @description 학원의 진행 중 반 전부(id 순). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음
+         * @description 학원의 진행 중 반 전부(관리자가 정한 순서). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음
          */
         get: operations["classOptions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/classes/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 반 순서 변경
+         * @description 학원 반 목록의 순서를 저장한다. classIds 순서대로 1번부터 매기고, classIds에 없는 반(끝난 반·보관 반 포함)은 그 뒤에 지금 순서대로 이어진다. 관리자 반 목록·반 고르기·교사 반 목록·교사 계정의 classIds·현황이 이 순서로 나온다. 새로 만든 반은 맨 뒤. 204, 본문 없음. 400 VALIDATION(classIds가 없거나 비었거나 1000개 초과, 같은 id 두 번, 항목이 null이거나 숫자가 아님), 그 학원 반이 아닌 id가 하나라도 있으면 404 — 모두 아무것도 바꾸지 않음. 관리자만(교사 403). X-CSRF 필요
+         */
+        put: operations["reorderClasses"];
         post?: never;
         delete?: never;
         options?: never;
@@ -182,7 +202,7 @@ export interface paths {
         };
         /**
          * 학원 현황
-         * @description 진행 중(active) 반 전부(id 순)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은 학생 수. 오늘 = 학원 타임존 날짜(자정 기준), 오늘 들은 학생은 반 소속과 무관하게 그 학원 학생 전부(퇴원 포함)에서 센다
+         * @description 진행 중(active) 반 전부(관리자가 정한 순서)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은 학생 수. 오늘 = 학원 타임존 날짜(자정 기준), 오늘 들은 학생은 반 소속과 무관하게 그 학원 학생 전부(퇴원 포함)에서 센다
          */
         get: operations["dashboard"];
         put?: never;
@@ -882,7 +902,7 @@ export interface paths {
         };
         /**
          * 담당 반 목록
-         * @description 진행 중(active) 반, id 순 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의 완료·진행 중·시작 전 학생 수(현재 소속), 밀린 수업이 있는 학생 수, 다음 수업, 로그인 경고(최근 1시간 반 전체 개인 코드 실패 20회 이상 — since는 그중 가장 오래된 실패 시각)
+         * @description 진행 중(active) 반, 관리자가 정한 순서 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의 완료·진행 중·시작 전 학생 수(현재 소속), 밀린 수업이 있는 학생 수, 다음 수업, 로그인 경고(최근 1시간 반 전체 개인 코드 실패 20회 이상 — since는 그중 가장 오래된 실패 시각)
          */
         get: operations["classes"];
         put?: never;
@@ -1576,6 +1596,17 @@ export interface components {
         };
         ClassOptionsResponse: {
             items: components["schemas"]["ClassOption"][];
+        };
+        ClassOrderRequest: {
+            /**
+             * @description 새 순서대로 나열한 반 id. 앞에서부터 1번. 여기 없는 그 학원 반(끝난 반·보관 반 포함)은 이 반들 뒤에 지금 순서대로 이어진다. 1~1000개, 같은 id를 두 번 넣으면 400
+             * @example [
+             *       12,
+             *       7,
+             *       9
+             *     ]
+             */
+            classIds: number[];
         };
         ClassRef: {
             /** Format: int64 */
@@ -3070,7 +3101,7 @@ export interface components {
             items: components["schemas"]["TeacherPersonalCodeCardItem"][];
         };
         TeacherResponse: {
-            /** @description 담당 반 id(오름차순) */
+            /** @description 담당 반 id(반 목록과 같은 정한 순서) */
             classIds: number[];
             /** Format: int64 */
             id: number;
@@ -3503,7 +3534,7 @@ export interface components {
         WordTestSettingsResponse: {
             /** @description 단어시험을 쓸 반 id, 오름차순. null = 학원 전체(예전 설정 — 이 API로는 만들 수 없다). 빈 배열 = 아무 반도 아님 */
             classIds: number[] | null;
-            /** @description 고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), id 순. 보관 반은 classIds에 없으면 빠진다 */
+            /** @description 고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), 학원 반 목록과 같은 정한 순서. 보관 반은 classIds에 없으면 빠진다 */
             classes: components["schemas"]["WordTestSettingsClass"][];
             /** @description 학원 단어시험 켜기(features.wordTest) */
             enabled: boolean;
@@ -3720,6 +3751,37 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ClassOptionsResponse"];
                 };
+            };
+            /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reorderClasses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다 */
             default: {

@@ -100,6 +100,87 @@
   gap: var(--space-2);
 }
 
+.cardHeadLead {
+  display: flex;
+  align-items: center;
+  /* 손잡이 포커스 링(2px + offset 2px)이 레벨 칩에 닿지 않게 */
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 반 순서(#283) — 관리자만. 손잡이를 끌거나 손잡이에서 방향키 */
+.orderItem {
+  position: relative;
+}
+
+.orderHandle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  /* 손잡이 그림이 카드 안쪽 여백 선에 맞게 */
+  margin-left: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: none;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.orderHandle:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.orderHandle:active {
+  cursor: grabbing;
+}
+
+.dragging {
+  opacity: 0.5;
+}
+
+/* 놓일 자리 — 카드 사이 틈 한가운데의 세로 줄 */
+.dropBefore::before,
+.dropAfter::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+  content: '';
+}
+
+.dropBefore::before {
+  left: calc(var(--space-4) / -2 - 1px);
+}
+
+.dropAfter::after {
+  right: calc(var(--space-4) / -2 - 1px);
+}
+
+.orderNotice {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.orderNotice p {
+  margin: 0;
+}
+
+.orderError {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .count {
   font-size: 13px;
   color: var(--muted);
