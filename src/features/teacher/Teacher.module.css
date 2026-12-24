@@ -128,6 +128,8 @@
   background: none;
   color: var(--muted);
   cursor: grab;
+  /* 손잡이에서는 터치도 바로 끌기(화면 넘기기 없음) */
+  touch-action: none;
 }
 
 .orderHandle:hover {
@@ -139,8 +141,20 @@
   cursor: grabbing;
 }
 
+/* 끄는 카드 — 포인터를 따라간다(transform은 화면에서 넣는다). 비치게 하면 아래 카드 글자와 겹쳐 읽기 어렵다 */
 .dragging {
-  opacity: 0.5;
+  z-index: 2;
+  border-radius: var(--radius-card-teacher);
+  outline: 2px solid var(--ink);
+  pointer-events: none;
+}
+
+/* 터치는 카드를 길게 눌러 집는다(#302) — 그동안 글자 선택·길게 누르기 메뉴가 뜨지 않게 */
+@media (pointer: coarse) {
+  .orderable {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
 }
 
 /* 놓일 자리 — 카드 사이 틈 한가운데의 세로 줄 */
@@ -160,6 +174,25 @@
 
 .dropAfter::after {
   right: calc(var(--space-4) / -2 - 1px);
+}
+
+/* 카드가 세로로 쌓인 배치(폰) — 줄을 카드 위·아래 틈에 가로로 */
+.stacked.dropBefore::before,
+.stacked.dropAfter::after {
+  top: auto;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  width: auto;
+  height: 2px;
+}
+
+.stacked.dropBefore::before {
+  top: calc(var(--space-4) / -2 - 1px);
+}
+
+.stacked.dropAfter::after {
+  bottom: calc(var(--space-4) / -2 - 1px);
 }
 
 .orderNotice {
