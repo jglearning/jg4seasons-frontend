@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { GripVertical, TriangleAlert } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { meQuery } from '../../api/session'
 import { useCardDrag } from './useCardDrag'
@@ -25,7 +25,7 @@ const NO_CLASSES: readonly TeacherClass[] = []
 // 숫자는 모두 서버 값. 반 이름을 누르면 T-03 매트릭스. 맨 아래 입장 수단: 반 QR·링크, 학생 카드 보기·인쇄(BE #158)
 //
 // 반 순서(#283, BE #180): 관리자는 카드의 손잡이를 끌거나 손잡이에서 방향키로 옮긴다. 놓는 즉시 저장(useClassOrder).
-// 끌기는 포인터 이벤트로(useCardDrag, #302) — 터치는 카드를 길게 눌러 집는다. 카드 안 링크·버튼은 그대로 동작한다
+// 끌기는 포인터 이벤트로(useCardDrag, #302) — 터치도 손잡이로(#304). 카드 안 링크·버튼은 그대로 동작한다
 export function ClassesPage() {
   const classes = useQuery(teacherClassesQuery)
   const me = useQuery(meQuery)
@@ -36,13 +36,11 @@ export function ClassesPage() {
   const hintId = useId()
 
   const listRef = useRef<HTMLUListElement>(null)
-  const { drag, onHandlePointerDown, onCardPointerDown } = useCardDrag({
+  const { drag, onHandlePointerDown } = useCardDrag({
     enabled: canOrder,
     listRef,
     onDrop: (from, insertAt) => order.move(from, insertAt),
   })
-  // 터치 기기는 손잡이가 아니라 카드를 길게 눌러 옮긴다
-  const [touch] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false)
   /** 방향키로 옮긴 반 — 카드 자리가 바뀐 뒤에도 그 손잡이에 포커스를 둔다 */
   const refocus = useRef<number | null>(null)
   useEffect(() => {
@@ -77,9 +75,7 @@ export function ClassesPage() {
           {classes.data && <p className={styles.sub}>반 {items.length}개</p>}
           {canOrder && (
             <p className={styles.sub} id={hintId}>
-              {touch
-                ? '카드를 길게 눌러 순서를 바꿉니다'
-                : '손잡이를 끌거나 방향키로 순서를 바꿉니다'}
+              손잡이를 끌거나 방향키로 순서를 바꿉니다
             </p>
           )}
         </div>
@@ -105,7 +101,6 @@ export function ClassesPage() {
                 key={c.id}
                 className={[
                   styles.orderItem,
-                  canOrder && styles.orderable,
                   drag?.stacked && styles.stacked,
                   drag?.index === index && styles.dragging,
                   mark === index && styles.dropBefore,
@@ -118,7 +113,6 @@ export function ClassesPage() {
                     ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` }
                     : undefined
                 }
-                onPointerDown={(event) => onCardPointerDown(index, event)}
               >
                 <ClassCard
                   klass={c}
