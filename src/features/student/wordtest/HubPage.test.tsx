@@ -53,9 +53,12 @@ function hubOf(...states: WordTestHubState[]): WordTestHub {
 describe('단어 채점 회차 허브(W-2)', () => {
   it('① 처음: 네 영역 "아직 안 냈어요" + "사진 찍기", 주 버튼은 맨 앞 A 하나, 진행 "4영역 중 0영역 완료"', async () => {
     renderHub('L2-B1-03')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Reading Day 3 단어 채점' }))
+    // 제목은 회차 목록, 영역 줄은 허브 — 따로 도착하는 두 응답이라 각각 기다린다(#297)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Reading Day 3 단어 채점' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('L2-B1-03')).toBeInTheDocument()
-    expect(screen.getByText(COPY.hubProgress(4, 0))).toBeInTheDocument()
+    expect(await screen.findByText(COPY.hubProgress(4, 0))).toBeInTheDocument()
 
     for (const name of ['뜻 쓰기', '철자 쓰기', '짧은 글', '관련어']) {
       expect(row(name)).toHaveTextContent(COPY.hubState.not_started)
