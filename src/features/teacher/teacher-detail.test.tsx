@@ -322,9 +322,9 @@ describe('T-05 회차 상세', () => {
                 '9031': { coverage: 0.3, completed: false },
               },
               passages: [
-                { no: 1, coverage: 1, completed: true },
-                { no: 2, coverage: 0.6, completed: true },
-                { no: 3, coverage: 0.7, completed: false },
+                { no: 1, title: 'Passage 1', coverage: 1, completed: true },
+                { no: 2, title: 'Passage 2', coverage: 0.6, completed: true },
+                { no: 3, title: 'Passage 3', coverage: 0.7, completed: false },
               ],
             },
           ],

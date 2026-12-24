@@ -3047,9 +3047,14 @@ export interface components {
             coverage: number;
             /**
              * Format: int32
-             * @description 지문 번호 1~6
+             * @description 지문 번호(회차 안 순서, 1부터). 청취 기록의 기준이라 바뀌지 않는다
              */
             no: number;
+            /**
+             * @description 지문 제목 — 학생 회차 상세(2.3)의 지문 제목과 같다. `교재 n번` 형식이면 n이 교재 문항 번호이고 지문 번호와 다를 수 있다
+             * @example 교재 3번
+             */
+            title: string;
         };
         TeacherPersonalCodeCardItem: {
             /** Format: int64 */
