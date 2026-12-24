@@ -47,6 +47,8 @@ describe('교사·관리자 로그아웃', () => {
     const name = await screen.findByText('이선생 · 교사')
     const button = screen.getByRole('button', { name: '로그아웃' })
     expect(name.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // 반 목록 응답까지 받은 뒤 누른다 — 받는 중에 로그아웃하면 그 요청이 401을 받아 refresh가 하나 더 나간다(#299)
+    await screen.findByRole('link', { name: '겨울 그린 A반 진도표' })
 
     await user.click(button)
 
