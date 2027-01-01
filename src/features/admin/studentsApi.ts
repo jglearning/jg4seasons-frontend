@@ -122,6 +122,18 @@ export function setStudentStatus(id: number, status: StudentStatus) {
   )
 }
 
+export type StudentEdit = Pick<Schemas['StudentUpdateRequest'], 'name' | 'school' | 'grade'>
+
+/**
+ * 이름·학교·학년 고치기(5.2, ADM-06·TCH-11). 빠진 칸은 그대로, 학교·학년 ""은 지움 — 바뀐 칸만 넘긴다
+ * (두 사람이 다른 칸을 같이 고칠 때 덮어쓰지 않게). 빈 본문은 서버가 400
+ */
+export function updateStudent(id: number, changes: StudentEdit) {
+  return unwrap(
+    api.PATCH('/api/v1/admin/students/{id}', { params: { path: { id } }, body: changes }),
+  )
+}
+
 export function moveStudent(id: number, toClassId: number) {
   return unwrap(
     api.POST('/api/v1/admin/students/{id}/move', { params: { path: { id } }, body: { toClassId } }),

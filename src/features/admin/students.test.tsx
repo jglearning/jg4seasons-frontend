@@ -573,7 +573,7 @@ describe('A-02 학생 명단', () => {
     expect(screen.queryByRole('region', { name: '김민준 퇴원' })).not.toBeInTheDocument()
   })
 
-  it.each(['반 이동', '퇴원'])(
+  it.each(['정보 수정', '반 이동', '퇴원'])(
     '%s 취소: 칸이 닫히고 포커스는 칸을 연 버튼으로, 보내는 요청 없음',
     async (kind) => {
       const user = userEvent.setup()
@@ -622,6 +622,165 @@ describe('A-02 학생 명단', () => {
     expect(
       within(await rosterTable()).queryByRole('row', { name: /이서연/ }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('A-02 정보 수정(#306 — 이름·학교·학년, 바뀐 칸만 PATCH)', () => {
+  async function openEdit(user: ReturnType<typeof userEvent.setup>, name: string) {
+    renderAt('/admin/classes/12/students')
+    await rosterTable()
+    await user.click(screen.getByRole('button', { name: `${name} 정보 수정` }))
+    const panel = screen.getByRole('region', { name: `${name} 정보 수정` })
+    const field = (label: string) => within(panel).getByRole('textbox', { name: label })
+    const save = within(panel).getByRole('button', { name: '저장' })
+    return { panel, field, save }
+  }
+
+  it('지금 값으로 채우고, 바뀐 칸이 없으면 저장 비활성 — 공백만 다른 것도 바뀐 것이 아니다', async () => {
+    const user = userEvent.setup()
+    const { panel, field, save } = await openEdit(user, '김민준')
+
+    expect(panel).toHaveFocus()
+    expect(field('이름')).toHaveValue('김민준')
+    expect(field('학교')).toHaveValue('A중')
+    expect(field('학년')).toHaveValue('중1')
+    expect(save).toBeDisabled()
+
+    await user.type(field('이름'), ' ')
+    expect(save).toBeDisabled()
+    await user.type(field('학년'), '2')
+    expect(save).toBeEnabled()
+    await user.type(field('학년'), '{Backspace}')
+    expect(save).toBeDisabled()
+    expect(sent).toEqual([])
+  })
+
+  it('이름만 고치면 name만 보내고(앞뒤 공백 없이), 알림과 명단에 새 이름', async () => {
+    const user = userEvent.setup()
+    const { field, save } = await openEdit(user, '김민준')
+
+    await user.clear(field('이름'))
+    await user.type(field('이름'), ' 김민중 ')
+    await user.click(save)
+
+    const done = await screen.findByRole('status')
+    expect(done).toHaveTextContent('김민중 정보 수정함')
+    expect(done).toHaveFocus()
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/v1/admin/students/301', body: { name: '김민중' } },
+    ])
+    const row = await within(await rosterTable()).findByRole('row', { name: /김민중/ })
+    expect(row).toHaveTextContent('A중')
+    expect(screen.queryByRole('row', { name: /김민준/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '김민준 정보 수정' })).not.toBeInTheDocument()
+    expect(screen.getByText('재원 18명')).toBeInTheDocument()
+  })
+
+  it('학교·학년을 비우면 ""로 보내 지운다 — 이름은 보내지 않는다', async () => {
+    const user = userEvent.setup()
+    const { field, save } = await openEdit(user, '김민준')
+
+    await user.clear(field('학교'))
+    await user.clear(field('학년'))
+    await user.click(save)
+
+    await screen.findByRole('status')
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/v1/admin/students/301', body: { school: '', grade: '' } },
+    ])
+    const row = within(await rosterTable()).getByRole('row', { name: /김민준/ })
+    await waitFor(() => expect(row).not.toHaveTextContent('A중'))
+    expect(row).not.toHaveTextContent('중1')
+  })
+
+  it('학교가 없던 학생: 채운 칸만 보내고, 비어 있던 학년은 ""로 보내지 않는다', async () => {
+    const user = userEvent.setup()
+    const { field, save } = await openEdit(user, '강수아')
+
+    expect(field('학교')).toHaveValue('')
+    expect(field('학년')).toHaveValue('')
+    await user.type(field('학교'), 'C중')
+    await user.click(save)
+
+    await screen.findByRole('status')
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/v1/admin/students/306', body: { school: 'C중' } },
+    ])
+  })
+
+  it('Enter로도 저장한다', async () => {
+    const user = userEvent.setup()
+    const { field } = await openEdit(user, '김민준')
+
+    await user.type(field('학년'), '{Backspace}2{Enter}')
+
+    await screen.findByRole('status')
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/v1/admin/students/301', body: { grade: '중2' } },
+    ])
+  })
+
+  it('400 VALIDATION: errors[].field 칸 옆에 서버 문구, 칸과 적은 값 그대로, 명단은 그대로', async () => {
+    const user = userEvent.setup()
+    const { panel, field, save } = await openEdit(user, '김민준')
+
+    await user.clear(field('이름'))
+    await user.type(field('이름'), STUDENT_MOCK.invalidName)
+    await user.click(save)
+
+    await waitFor(() => expect(field('이름')).toHaveAccessibleDescription('이름을 입력해 주세요'))
+    expect(field('이름')).toBeInvalid()
+    expect(field('이름')).toHaveValue(STUDENT_MOCK.invalidName)
+    expect(field('학교')).not.toBeInvalid()
+    // 칸 옆에 보인 오류를 폼 아래에 다시 적지 않는다
+    expect(within(panel).getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(within(await rosterTable()).getByRole('row', { name: /김민준/ })).toBeInTheDocument()
+  })
+
+  it('404(그 사이 퇴원·이동): 문구를 보이고 명단을 다시 받는다', async () => {
+    const user = userEvent.setup()
+    let rosterLoads = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && request.url.endsWith('/api/v1/admin/classes/12/students'))
+        rosterLoads += 1
+    })
+    const { panel, field, save } = await openEdit(user, '김민준')
+    expect(rosterLoads).toBe(1)
+    server.use(
+      http.patch('*/api/v1/admin/students/:id', () =>
+        HttpResponse.json(
+          { code: 'NOT_FOUND', title: '학생을 찾을 수 없어요', status: 404 },
+          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+
+    await user.type(field('학년'), '2')
+    await user.click(save)
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('학생을 찾을 수 없어요')
+    await waitFor(() => expect(rosterLoads).toBe(2))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('저장하면 교사 화면 쿼리도 다시 받게 한다(이름이 매트릭스·상세 응답에도 있다)', async () => {
+    const user = userEvent.setup()
+    const { client } = renderAt('/admin/classes/12/students')
+    client.setQueryData(['teacher', 'classes', 12, 'students', 301], { stale: false })
+    client.setQueryData(['student', 'home'], { stale: false })
+    await rosterTable()
+    await user.click(screen.getByRole('button', { name: '김민준 정보 수정' }))
+    const panel = screen.getByRole('region', { name: '김민준 정보 수정' })
+
+    await user.type(within(panel).getByRole('textbox', { name: '학년' }), '2')
+    await user.click(within(panel).getByRole('button', { name: '저장' }))
+
+    await screen.findByRole('status')
+    expect(client.getQueryState(['teacher', 'classes', 12, 'students', 301])?.isInvalidated).toBe(
+      true,
+    )
+    expect(client.getQueryState(['student', 'home'])?.isInvalidated).toBe(false)
   })
 })
 

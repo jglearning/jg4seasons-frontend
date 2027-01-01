@@ -1081,6 +1081,21 @@ export function adminHandlers({ problem, readJson, currentUser }: Helpers): AnyH
       // 되살리기는 관리자만(교사 404)
       if (scope.role === 'teacher' && body.status === 'active' && student.status !== 'active')
         return notFoundStudent(request)
+      // 빠진 칸은 그대로, 학교·학년 ""은 지움. 이름은 앞뒤 공백을 지우고 1~30자(공백만은 거부). 빈 본문은 400
+      const has = (key: string) => typeof body[key] === 'string'
+      if (!has('name') && !has('school') && !has('grade') && !has('status'))
+        return problem(request, 400, 'VALIDATION', '바꿀 값을 보내 주세요')
+      const errors: Array<{ field: string; message: string }> = []
+      if (has('name') && (text(body.name) === '' || text(body.name) === STUDENT_MOCK.invalidName))
+        errors.push({ field: 'name', message: '이름을 입력해 주세요' })
+      else if (text(body.name).length > 30) errors.push({ field: 'name', message: '이름은 1~30자' })
+      if (text(body.school).length > 50)
+        errors.push({ field: 'school', message: '학교는 50자 이하' })
+      if (text(body.grade).length > 10) errors.push({ field: 'grade', message: '학년은 10자 이하' })
+      if (errors.length > 0) return validation(request, errors)
+      if (has('name')) student.name = text(body.name)
+      if (has('school')) student.school = text(body.school) || null
+      if (has('grade')) student.grade = text(body.grade) || null
       // 퇴원하면 반 소속을 모두 끝낸다. 되살리기는 상태만(반은 이동으로 — 백엔드 결정 G·L)
       // 이미 퇴원이면 처음 시각·사람을 그대로 둔다(ADR 0057)
       if (body.status === 'inactive' && student.status === 'active') {
