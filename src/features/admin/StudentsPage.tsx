@@ -25,10 +25,11 @@ import {
 } from './studentsApi'
 import { useSubmit } from '../../shared/useSubmit'
 import { usePanelFocus } from './usePanelFocus'
+import { StudentEditPanel } from './StudentEditPanel'
 import styles from './Admin.module.css'
 
 // A-02 학생 명단(03 §5.2): 명단 표, 반 카드 보기·인쇄(재발급 없이 지금 번호, BE #158), 여러 명 개인 코드 재발급
-// (AUTH-05 묶음 — 카드·명단 유출 대응용), 반 이동·퇴원(ADM-06 최소).
+// (AUTH-05 묶음 — 카드·명단 유출 대응용), 정보 수정(이름·학교·학년, #306)·반 이동·퇴원(ADM-06 최소).
 // 명단은 지금 이 반 학생만 온다(BE #30) — 퇴원하면 명단에서 빠진다. 되살리기는 학생 관리 첫 화면의 학생 찾기(ADM-05).
 // 확인창 대신 화면 안에서 한 번 더 누른다(A-01 가입 코드 재발급과 같은 방식).
 // 교사도 담당 반 명단을 본다(TCH-11) — 끝난 반의 카드·학생 추가·재발급은 서버가 404라 숨긴다
@@ -51,7 +52,8 @@ export function StudentsPage() {
   )
 }
 
-type RowAction = { kind: 'move' | 'withdraw'; student: AdminStudent }
+type PanelAction = { kind: 'move' | 'withdraw'; student: AdminStudent }
+type RowAction = PanelAction | { kind: 'edit'; student: AdminStudent }
 
 function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent[] }) {
   const queryClient = useQueryClient()
@@ -159,6 +161,14 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
             <Button
               variant="secondary"
               size="teacher"
+              aria-label={`${s.name} 정보 수정`}
+              onClick={() => openAction({ kind: 'edit', student: s })}
+            >
+              정보 수정
+            </Button>
+            <Button
+              variant="secondary"
+              size="teacher"
               aria-label={`${s.name} 반 이동`}
               onClick={() => openAction({ kind: 'move', student: s })}
             >
@@ -232,7 +242,23 @@ function Roster({ klass, students }: { klass: AdminClass; students: AdminStudent
         </p>
       )}
 
-      {action && (
+      {action?.kind === 'edit' && (
+        <StudentEditPanel
+          key={`edit-${action.student.id}`}
+          student={action.student}
+          onClose={() => setAction(null)}
+          onStale={refresh}
+          onDone={(message) => {
+            setIssued(null)
+            setAction(null)
+            setDone(message)
+            refresh()
+            // 이름·학교는 교사 화면(매트릭스·학생 상세·회차 상세) 응답에도 들어 있다
+            void queryClient.invalidateQueries({ queryKey: ['teacher'] })
+          }}
+        />
+      )}
+      {action && action.kind !== 'edit' && (
         <ActionPanel
           key={`${action.kind}-${action.student.id}`}
           action={action}
@@ -388,7 +414,7 @@ function ActionPanel({
   onClose,
   onDone,
 }: {
-  action: RowAction
+  action: PanelAction
   klass: AdminClass
   onClose: () => void
   onDone: (message: string) => void

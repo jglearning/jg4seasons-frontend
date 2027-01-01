@@ -153,6 +153,26 @@ describe('교사 학생 명단', () => {
     expect(within(table).getByRole('button', { name: '김민준 퇴원' })).toBeInTheDocument()
   })
 
+  it('정보 수정: 담당 반 학생의 학교를 고치면 그 칸만 보내고 명단에 반영(#306)', async () => {
+    const user = userEvent.setup()
+    renderAt('/admin/classes/12/students')
+    const table = await screen.findByRole('table', { name: '학생 명단' })
+
+    await user.click(within(table).getByRole('button', { name: '이서연 정보 수정' }))
+    const panel = screen.getByRole('region', { name: '이서연 정보 수정' })
+    const school = within(panel).getByRole('textbox', { name: '학교' })
+    await user.clear(school)
+    await user.type(school, 'D중')
+    await user.click(within(panel).getByRole('button', { name: '저장' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('이서연 정보 수정함')
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/v1/admin/students/302', body: { school: 'D중' } },
+    ])
+    const row = screen.getByRole('row', { name: /이서연/ })
+    await waitFor(() => expect(row).toHaveTextContent('D중'))
+  })
+
   it('끝난 반이어도 관리자는 카드 보기·학생 추가·재발급이 그대로', async () => {
     finishClass12()
     setMockSession('admin')
